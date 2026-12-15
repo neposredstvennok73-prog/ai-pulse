@@ -1,5 +1,8 @@
 using System;
+using System.Collections;
+using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.Drawing;
 using System.IO;
 using System.Net;
@@ -22,7 +25,8 @@ namespace AIPulse.Windows
                 Uri u;
                 return MainWindow.TryPanel("http://192.168.1.3:8767/#" + new string('a', 32), out u)
                     && !MainWindow.TryPanel("https://example.com:8767/#" + new string('a', 32), out u)
-                    && !MainWindow.TryPanel("http://127.0.0.1:8767/#" + new string('a', 32), out u) ? 0 : 1;
+                    && !MainWindow.TryPanel("http://127.0.0.1:8767/#" + new string('a', 32), out u)
+                    && MainWindow.HomeSelfTest() ? 0 : 1;
             }
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
@@ -61,13 +65,17 @@ namespace AIPulse.Windows
     {
         private readonly Color ink = Color.FromArgb(244, 246, 249);
         private readonly Color muted = Color.FromArgb(170, 180, 196);
-        private readonly Color accent = Color.FromArgb(170, 235, 204);
-        private readonly Label status, detail, qrPlaceholder, hint;
+        private readonly Color accent = Color.FromArgb(238, 238, 238);
+        private readonly Label status, detail, modelTitle, modelHint, phoneState, qrPlaceholder, hint;
         private readonly PictureBox qr;
         private readonly Panel qrPanel;
-        private readonly Button open, copy, retry, network;
-        private readonly Timer timeout;
+        private readonly Button open, pair, copy, retry, network;
+        private readonly Timer timeout, homeTimer;
+        private bool homeProbeBusy, qrOpen;
+        private int homeFailures;
         private readonly NotifyIcon tray;
+        private readonly Icon trayIcon;
+        private readonly ToolStripItem trayPanel;
         private readonly ContextMenuStrip trayMenu;
         private readonly bool lifecycleTest;
         internal bool LifecycleVerified { get; private set; }
@@ -91,45 +99,64 @@ namespace AIPulse.Windows
             this.lifecycleTest = lifecycleTest;
             Text = "AI Pulse";
             Font = new Font("Segoe UI", 10f);
-            BackColor = Color.FromArgb(16, 20, 28);
+            BackColor = Color.FromArgb(13, 13, 13);
             ForeColor = ink;
-            ClientSize = new Size(412, 559);
+            ClientSize = new Size(450, 344);
             AutoScaleMode = AutoScaleMode.Dpi;
             StartPosition = FormStartPosition.CenterScreen;
             FormBorderStyle = FormBorderStyle.FixedSingle;
             MaximizeBox = false;
             if (lifecycleTest) { Opacity = 0; ShowInTaskbar = false; }
             trayMenu = new ContextMenuStrip();
-            trayMenu.Items.Add("Показать QR-код", null, delegate { ShowPairing(); });
+            trayMenu.Items.Add("Показать окно AI Pulse", null, delegate { ShowPairing(); });
+            trayPanel = trayMenu.Items.Add("Открыть панель на ПК", null, delegate { OpenPanel(); });
+            trayMenu.Items.Add("Подключить по QR", null, delegate { ShowPairing(); SetQrOpen(true); });
             trayMenu.Items.Add("Выключить монитор", null, delegate { QuitMonitor(); });
-            tray = new NotifyIcon { Icon = SystemIcons.Application, Text = "AI Pulse", ContextMenuStrip = trayMenu, Visible = false };
+            trayIcon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+            if (trayIcon != null) Icon = trayIcon;
+            tray = new NotifyIcon { Icon = trayIcon ?? SystemIcons.Application, Text = "AI Pulse • локальный монитор", ContextMenuStrip = trayMenu, Visible = !lifecycleTest };
             tray.DoubleClick += delegate { ShowPairing(); };
 
-            Label tag = MakeLabel("ЛОКАЛЬНЫЙ МОНИТОР", 24, 20, 364, 20, 9f, muted);
+            Label tag = MakeLabel("AI PULSE  /  МОНИТОР", 22, 15, 405, 18, 9f, muted);
             tag.Font = new Font("Segoe UI", 9f, FontStyle.Bold);
-            Label title = MakeLabel("AI Pulse", 24, 43, 364, 47, 30f, ink);
-            title.Font = new Font("Segoe UI Semibold", 30f);
-            status = MakeLabel("● Запуск", 24, 103, 364, 25, 13f, accent);
-            detail = MakeLabel("Подключаюсь к домашней сети…", 24, 134, 364, 48, 10f, muted);
-            qrPanel = new Panel { Location = new Point(98, 185), Size = new Size(216, 216), BackColor = Color.FromArgb(29, 35, 47) };
+            Label title = MakeLabel("AI Pulse.", 21, 34, 405, 48, 29f, ink);
+            title.Font = new Font("Georgia", 27f);
+            status = MakeLabel("Монитор запускается", 22, 89, 405, 23, 11f, accent);
+            detail = MakeLabel("Проверяю домашнюю сеть…", 22, 115, 405, 40, 9f, muted);
+            Label modelTag = MakeLabel("МОДЕЛЬ И СКОРОСТЬ", 22, 158, 405, 17, 9f, muted);
+            modelTitle = MakeLabel("Жду данные модели", 22, 178, 405, 26, 13f, ink);
+            modelTitle.Font = new Font("Segoe UI Semibold", 13f);
+            modelTitle.AutoEllipsis = true;
+            modelHint = MakeLabel("", 22, 207, 405, 34, 9f, muted);
+            phoneState = MakeLabel("Телефон: проверка связи", 22, 247, 405, 20, 10f, muted);
+            pair = MakeButton("Подключить по QR", 22, 277, 194, 41, true);
+            open = MakeButton("Открыть панель", 226, 277, 202, 41, false);
+            pair.AccessibleDescription = "Показать QR-код для камеры телефона";
+            pair.Click += delegate { SetQrOpen(!qrOpen); };
+            retry = MakeButton("Повторить подключение", 22, 277, 194, 41, false);
+            network = MakeButton("Другая сеть ▾", 226, 277, 202, 41, false);
+            qrPanel = new Panel { Location = new Point(22, 339), Size = new Size(175, 175), BackColor = Color.White };
             Controls.Add(qrPanel);
             qr = new PictureBox { Dock = DockStyle.Fill, SizeMode = PictureBoxSizeMode.Zoom, Visible = false };
-            qrPlaceholder = new Label { Dock = DockStyle.Fill, ForeColor = muted, Text = "Здесь будет QR-код", TextAlign = ContentAlignment.MiddleCenter };
+            qrPlaceholder = new Label { Dock = DockStyle.Fill, ForeColor = muted, Text = "QR ещё не готов", TextAlign = ContentAlignment.MiddleCenter };
             qrPanel.Controls.Add(qrPlaceholder);
             qrPanel.Controls.Add(qr);
-            hint = MakeLabel("Камера телефона → панель в браузере.\nОдна домашняя сеть. Закрыть окно → в трей.", 24, 414, 364, 44, 9f, muted);
-            hint.TextAlign = ContentAlignment.MiddleCenter;
-            open = MakeButton("Открыть панель", 24, 467, 364, 38, true);
-            copy = MakeButton("Копировать ссылку", 24, 516, 162, 29, false);
-            retry = MakeButton("Повторить", 24, 516, 162, 29, false);
-            network = MakeButton("Другая сеть ▾", 230, 516, 158, 29, false);
-            AcceptButton = open;
-            open.Click += delegate { if (panel != null) try { Process.Start(new ProcessStartInfo(panel.AbsoluteUri) { UseShellExecute = true }); } catch { detail.Text = "Не удалось открыть браузер. Скопируй ссылку и открой её вручную."; } };
-            copy.Click += delegate { if (panel != null) try { Clipboard.SetText(panel.AbsoluteUri); detail.Text = "Ссылка скопирована. Вставь её в приложение AI Pulse на телефоне."; } catch { detail.Text = "Не удалось скопировать ссылку. Попробуй ещё раз."; } };
+            hint = MakeLabel("1. Подключи телефон к той же домашней сети.\n2. Наведи камеру на QR-код.\n3. Открой ссылку на телефоне.", 212, 341, 217, 102, 10f, muted);
+            copy = MakeButton("Копировать ссылку", 212, 447, 215, 36, false);
+            AcceptButton = null;
+            open.Click += delegate { OpenPanel(); };
+            copy.Click += delegate { if (panel != null) try { Clipboard.SetText(panel.AbsoluteUri); hint.Text = "Ссылка скопирована. Вставь её в разделе «Связь» приложения AI Pulse на телефоне."; } catch { hint.Text = "Ссылку скопировать не удалось. Отсканируй QR камерой телефона."; } };
             retry.Click += delegate { StartBackend(); };
             network.Click += delegate { SelectNetwork(); };
             timeout = new Timer { Interval = 12000 };
             timeout.Tick += delegate { timeout.Stop(); StopBackend(); SetFailure("Запуск занял слишком много времени. Проверь подключение к сети и нажми «Повторить»."); };
+            homeTimer = new Timer { Interval = 3600 };
+            homeTimer.Tick += delegate { ProbeHome(); };
+            VisibleChanged += delegate {
+                if (closing || lifecycleTest || panel == null) return;
+                if (Visible) { ProbeHome(); homeTimer.Start(); }
+                else homeTimer.Stop();
+            };
             Shown += delegate { StartBackend(); };
             SetStarting();
         }
@@ -144,17 +171,22 @@ namespace AIPulse.Windows
         private Button MakeButton(string text, int x, int y, int w, int h, bool primary)
         {
             Button b = new Button { Text = text, Bounds = new Rectangle(x, y, w, h), FlatStyle = FlatStyle.Flat,
-                BackColor = primary ? accent : Color.FromArgb(29, 35, 47), ForeColor = primary ? Color.FromArgb(14, 32, 27) : ink,
+                BackColor = primary ? accent : Color.FromArgb(25, 25, 25), ForeColor = primary ? Color.FromArgb(16, 16, 16) : ink,
                 Cursor = Cursors.Hand, UseMnemonic = false, UseVisualStyleBackColor = false };
             b.FlatAppearance.BorderSize = primary ? 0 : 1;
-            b.FlatAppearance.BorderColor = Color.FromArgb(67, 79, 100);
+            b.FlatAppearance.BorderColor = Color.FromArgb(80, 80, 80);
             Controls.Add(b);
             return b;
         }
 
         private void ClearPairing()
         {
+            homeTimer.Stop();
             panel = null;
+            trayPanel.Enabled = false;
+            homeFailures = 0;
+            SetQrOpen(false);
+            pair.Enabled = false;
             qr.Visible = false;
             Image old = qr.Image;
             qr.Image = null;
@@ -170,9 +202,12 @@ namespace AIPulse.Windows
             ClearPairing();
             failed = false;
             status.ForeColor = accent;
-            status.Text = "● Запуск";
-            detail.Text = "Подключаюсь к домашней сети…";
-            retry.Visible = false;
+            status.Text = "Монитор запускается";
+            detail.Text = "Проверяю подключение к домашней сети…";
+            modelTitle.Text = "Жду данные модели"; modelHint.Text = "";
+            phoneState.Text = "Телефон: проверка связи";
+            pair.Visible = open.Visible = true;
+            retry.Visible = network.Visible = false;
         }
 
         private void SetFailure(string text)
@@ -181,9 +216,12 @@ namespace AIPulse.Windows
             ClearPairing();
             failed = true;
             status.ForeColor = Color.FromArgb(251, 182, 146);
-            status.Text = "● Нет связи";
+            status.Text = "Монитор не подключился";
             detail.Text = text;
-            retry.Visible = true;
+            modelTitle.Text = "Данные модели недоступны"; modelHint.Text = "";
+            phoneState.Text = "Телефон: QR пока недоступен";
+            pair.Visible = open.Visible = false;
+            retry.Visible = network.Visible = true;
             if (lifecycleTest) QuitMonitor();
         }
 
@@ -250,7 +288,7 @@ namespace AIPulse.Windows
                 SetFailure(text); return;
             }
             Uri dest;
-            if (reply.kind != "ready" || !TryPanel(reply.panelUrl, out dest) || String.IsNullOrEmpty(reply.qrPngBase64))
+            if (reply.kind != "ready" || (!TryPanel(reply.panelUrl, out dest) && (!lifecycleTest || !TryPanel(reply.panelUrl, out dest, 18769))) || String.IsNullOrEmpty(reply.qrPngBase64))
                 return;
             Bitmap bmp = null;
             try
@@ -270,19 +308,188 @@ namespace AIPulse.Windows
             qrPlaceholder.Visible = false;
             qr.Image = bmp;
             qr.Visible = true;
-            open.Enabled = true;
-            copy.Visible = true;
+            open.Enabled = pair.Enabled = trayPanel.Enabled = true;
+            SetQrOpen(false);
             status.ForeColor = accent;
-            status.Text = "● На связи";
+            status.Text = "Монитор на связи";
+            phoneState.Text = "Телефон: ожидаю данные";
+            if (!lifecycleTest && Visible) { ProbeHome(); homeTimer.Start(); }
             string name = Regex.Replace(reply.networkName ?? "", @"[\p{C}]", "").Trim();
             if (name.Length > 48) name = name.Substring(0, 48);
-            detail.Text = name.Length == 0 ? "Домашняя сеть подключена." : "Сеть: " + name + " · " + dest.Host + ":" + dest.Port;
-            if (lifecycleTest) BeginInvoke(new Action(delegate {
-                Process saved = child;
-                Close();
-                LifecycleVerified = !Visible && panel != null && saved != null && child == saved && !saved.HasExited;
-                QuitMonitor();
-            }));
+            detail.Text = name.Length == 0 ? "Домашняя сеть подключена." : "Сеть: " + name;
+            if (lifecycleTest) { timeout.Start(); ProbeHome(); }
+        }
+
+        private void SetQrOpen(bool requested)
+        {
+            qrOpen = requested && panel != null;
+            pair.Text = qrOpen ? "Скрыть QR" : "Подключить по QR";
+            qrPanel.Visible = hint.Visible = copy.Visible = qrOpen;
+            network.Bounds = qrOpen ? new Rectangle(copy.Left, copy.Bottom + 4, copy.Width, open.Height - 6) : open.Bounds;
+            network.Visible = qrOpen;
+            if (qrOpen) hint.Text = "1. Подключи телефон к той же домашней сети.\n2. Наведи камеру на QR-код.\n3. Открой ссылку на телефоне.";
+            // Preserve WinForms DPI autoscaling when folding only the QR section.
+            ClientSize = new Size(ClientSize.Width, qrOpen ? Math.Max(qrPanel.Bottom, network.Bottom) + 14 : pair.Bottom + 25);
+        }
+
+        private sealed class HomeStatus
+        {
+            internal string Title, Hint;
+            internal bool? Phone;
+            internal bool Fresh;
+        }
+
+        private static object Value(IDictionary<string, object> row, string key)
+        {
+            object value;
+            return row != null && row.TryGetValue(key, out value) ? value : null;
+        }
+
+        private static double Number(object value)
+        {
+            if (!(value is int || value is long || value is double || value is decimal)) return double.NaN;
+            return Convert.ToDouble(value, CultureInfo.InvariantCulture);
+        }
+
+        private static bool Positive(double n) { return n > 0 && !double.IsInfinity(n); }
+
+        private static string SafeLabel(object value)
+        {
+            string name = Regex.Replace(value as string ?? "", @"[\p{C}]", "").Trim();
+            return name.Length <= 90 ? name : name.Substring(0, 87) + "…";
+        }
+
+        private static bool IsTrue(object value) { return value is bool && (bool)value; }
+        private static string Rate(double n) { return n.ToString("0.#", CultureInfo.GetCultureInfo("ru-RU")) + " ток/с"; }
+
+        private static HomeStatus MakeHomeStatus(string payload, long now)
+        {
+            var doc = new JavaScriptSerializer { MaxJsonLength = 98304, RecursionLimit = 14 }.DeserializeObject(payload) as IDictionary<string, object>;
+            if (doc == null || !(Number(Value(doc, "schemaVersion")) >= 3)) return null;
+            object phone = Value(Value(doc, "connection") as IDictionary<string, object>, "mobileActive");
+            var result = new HomeStatus { Phone = phone is bool ? (bool?)phone : null, Title = "Жду данные модели", Hint = "Обновление ещё не пришло. Обычно это занимает несколько секунд." };
+            double stamp = Number(Value(doc, "updated"));
+            if (!Positive(stamp) || now - stamp > 15000 || stamp - now > 5000) return result;
+            result.Fresh = true;
+            var profiles = Value(doc, "profiles") as IEnumerable;
+            IDictionary<string, object> best = null;
+            int rank = 0;
+            if (profiles != null) foreach (object x in profiles)
+            {
+                var row = x as IDictionary<string, object>;
+                if (row == null) continue;
+                string phase = Value(row, "phase") as string ?? "";
+                string load = Value(row, "loadStatus") as string ?? "";
+                bool running = IsTrue(Value(row, "running"));
+                int score = running ? (phase == "decode" ? 5 : phase == "prefill" ? 4 : load == "loading" ? 3 : 2)
+                    : Positive(Number(Value(row, "last"))) ? 1 : 0;
+                if (score > rank) { rank = score; best = row; }
+            }
+            if (best == null)
+            {
+                result.Title = "Модель не запущена";
+                result.Hint = "Запусти локальную модель на ПК, затем отправь ей запрос.";
+                return result;
+            }
+            string label = SafeLabel(Value(best, "model"));
+            if (label.Length == 0) label = SafeLabel(Value(best, "label"));
+            result.Title = label.Length == 0 ? "Локальная модель" : label;
+            string mode = Value(best, "phase") as string ?? "";
+            string loadState = Value(best, "loadStatus") as string ?? "";
+            double live = Number(Value(best, "live")), last = Number(Value(best, "last"));
+            if (rank == 1) { result.Hint = "Модель остановлена. Последний ответ: " + Rate(last) + "."; return result; }
+            if (loadState == "loading") result.Hint = "Модель загружается. Дождись готовности.";
+            else if (loadState == "unloaded") result.Hint = "Сервер запущен, но модель ещё не загружена.";
+            else if (mode == "prefill") result.Hint = "Модель обрабатывает контекст. Скорость появится, когда начнётся ответ.";
+            else if (mode == "decode") result.Hint = Positive(live) ? "Сейчас отвечает: " + Rate(live) + "." : "Модель отвечает. Жду свежий замер скорости.";
+            else result.Hint = Positive(last) ? "В ожидании. Последний ответ: " + Rate(last) + "." : "Модель запущена. Отправь ей запрос, чтобы увидеть скорость.";
+            return result;
+        }
+
+        internal static bool HomeSelfTest()
+        {
+            const long now = 100000;
+            const string head = "{\"schemaVersion\":3,\"updated\":99999,\"connection\":{\"mobileActive\":true},\"profiles\":[";
+            const string tail = "]}";
+            string idle = "{\"label\":\"Qwen Local\",\"running\":true,\"phase\":\"idle\"}";
+            string running = "{\"label\":\"Qwen Local\",\"running\":true,\"phase\":\"decode\",\"live\":24.5}";
+            string last = "{\"label\":\"Qwen Local\",\"running\":false,\"last\":21}";
+            var active = MakeHomeStatus(head + running + tail, now);
+            return MakeHomeStatus(head + idle + tail, now).Hint.Contains("Отправь")
+                && active.Phone == true && active.Fresh && active.Hint.Contains("24,5 ток/с")
+                && MakeHomeStatus(head + last + tail, now).Hint.Contains("Последний ответ")
+                && MakeHomeStatus(head + tail, now).Title == "Модель не запущена"
+                && !MakeHomeStatus(head + running + tail, now + 20000).Fresh;
+        }
+
+        private void ProbeHome()
+        {
+            if (homeProbeBusy || !Visible || closing || panel == null) return;
+            Uri current = panel;
+            homeProbeBusy = true;
+            System.Threading.ThreadPool.QueueUserWorkItem(delegate
+            {
+                HomeStatus state = null;
+                try
+                {
+                    IPAddress address = IPAddress.Parse(current.Host);
+                    bool assigned = false;
+                    foreach (NetworkInterface nic in NetworkInterface.GetAllNetworkInterfaces())
+                        foreach (UnicastIPAddressInformation ip in nic.GetIPProperties().UnicastAddresses)
+                            if (ip.Address.Equals(address)) assigned = true;
+                    if (!assigned) throw new InvalidOperationException();
+                    var endpoint = new UriBuilder(current) { Path = "/stats", Fragment = "", Query = "" }.Uri;
+                    var request = (HttpWebRequest)WebRequest.Create(endpoint);
+                    request.Timeout = request.ReadWriteTimeout = 1800;
+                    request.Proxy = null; request.AllowAutoRedirect = false;
+                    request.Headers[HttpRequestHeader.Authorization] = "Bearer " + current.Fragment.Substring(1);
+                    request.UserAgent = "AI Pulse Windows";
+                    using (var response = (HttpWebResponse)request.GetResponse())
+                    using (var stream = response.GetResponseStream())
+                    using (var body = new MemoryStream())
+                    {
+                        var buf = new byte[4096]; int count;
+                        while ((count = stream.Read(buf,0,buf.Length)) > 0)
+                        {
+                            if (body.Length + count > 98304) throw new InvalidDataException();
+                            body.Write(buf,0,count);
+                        }
+                        state = MakeHomeStatus(Encoding.UTF8.GetString(body.ToArray()), DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+                    }
+                }
+                catch { }
+                OnUi(delegate
+                {
+                    homeProbeBusy = false;
+                    if (!Object.ReferenceEquals(current, panel)) return;
+                    if (state == null)
+                    {
+                        if (lifecycleTest) { QuitMonitor(); return; }
+                        if (++homeFailures < 2) return;
+                        status.Text = "Монитор временно не отвечает";
+                        modelTitle.Text = "Нет свежих данных"; modelHint.Text = "Проверю связь автоматически.";
+                        phoneState.Text = "Телефон: статус пока неизвестен"; return;
+                    }
+                    homeFailures = 0;
+                    status.Text = state.Fresh ? "Монитор на связи" : "Монитор запущен · жду замер";
+                    if (modelTitle.Text != state.Title) modelTitle.Text = state.Title;
+                    if (modelHint.Text != state.Hint) modelHint.Text = state.Hint;
+                    string text = state.Phone == true ? "Телефон: панель открыта" : state.Phone == false ? "Телефон: панель пока не открыта" : "Телефон: статус неизвестен";
+                    if (phoneState.Text != text) phoneState.Text = text;
+                    if (lifecycleTest)
+                    {
+                        timeout.Stop();
+                        Process saved = child;
+                        SetQrOpen(true);
+                        bool qrReady = qrPanel.Visible && copy.Visible && qr.Image != null;
+                        SetQrOpen(false);
+                        bool folded = !qrPanel.Visible && open.Enabled && pair.Enabled;
+                        Close();
+                        LifecycleVerified = qrReady && folded && state.Phone.HasValue && !Visible && saved != null && child == saved && !saved.HasExited;
+                        QuitMonitor();
+                    }
+                });
+            });
         }
 
         private static long Dimension(byte[] a, int i)
@@ -296,10 +503,10 @@ namespace AIPulse.Windows
             return b.Length == 4 && (b[0] == 10 || (b[0] == 192 && b[1] == 168) || (b[0] == 172 && b[1] >= 16 && b[1] <= 31));
         }
 
-        internal static bool TryPanel(string value, out Uri u)
+        internal static bool TryPanel(string value, out Uri u, int expectedPort = 8767)
         {
             IPAddress address;
-            return Uri.TryCreate(value, UriKind.Absolute, out u) && u.Scheme == "http" && u.Port == 8767 &&
+            return Uri.TryCreate(value, UriKind.Absolute, out u) && u.Scheme == "http" && u.Port == expectedPort &&
                 u.UserInfo.Length == 0 && u.AbsolutePath == "/" && u.Query.Length == 0 &&
                 IPAddress.TryParse(u.Host, out address) && Local(address) &&
                 Regex.IsMatch(u.Fragment, @"\A#[a-zA-Z0-9_-]{32}\z");
@@ -356,6 +563,14 @@ namespace AIPulse.Windows
             finally { current.Dispose(); }
         }
 
+        private void OpenPanel()
+        {
+            Uri activePanel = panel;
+            if (activePanel == null) return;
+            try { Process.Start(new ProcessStartInfo(activePanel.AbsoluteUri) { UseShellExecute = true }); }
+            catch { ShowPairing(); detail.Text = "Не удалось открыть браузер. Скопируй ссылку из раздела QR."; }
+        }
+
         internal void RequestShow() { OnUi(ShowPairing); }
 
         private void ShowPairing()
@@ -392,9 +607,11 @@ namespace AIPulse.Windows
             StopBackend();
             ClearPairing();
             timeout.Dispose();
+            homeTimer.Dispose();
             tray.Visible = false;
             tray.Dispose();
             trayMenu.Dispose();
+            if (trayIcon != null) trayIcon.Dispose();
         }
     }
 }

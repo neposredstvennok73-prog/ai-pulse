@@ -1,6 +1,10 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),vm=require('node:vm');
-const {createApp}=require('../server/ai-pulse-v3.cjs');
+const {createApp,createMobilePresence}=require('../server/ai-pulse-v3.cjs');
+let now=0;const mobile=createMobilePresence('192.168.1.10',()=>now);
+mobile.observe('192.168.1.10','Mozilla Android');mobile.observe('192.168.1.12','Windows');mobile.observe('8.8.4.4','iPhone');assert.equal(mobile.active(),false);
+mobile.observe('192.168.1.12','Mozilla Android');assert.equal(mobile.active(),true);
+now=12000;assert.equal(mobile.active(),false);
 const raw=fs.readFileSync(path.join(__dirname,'../server/monitor-v3.html'),'utf8');
 const garden=raw.slice(raw.indexOf('const garden='),raw.indexOf("addEventListener('resize',()=>{measureGarden()"));
 assert.ok(garden.includes('function tickGarden'));
@@ -24,7 +28,7 @@ function measure(width,height){
   const r=await fetch(base+'/');assert.equal(r.status,200);assert.equal((await r.text()),raw);assert.ok(r.headers.get('content-security-policy'));
   assert.equal((await fetch(base+'/stats')).status,401);
   const stats=await fetch(base+'/stats',{headers:{authorization:'Bearer '+key}});assert.equal(stats.status,200);
-  const json=await stats.json();assert.equal(json.schemaVersion,3);assert.equal(json.connection.canControl,false);assert.ok('hardware' in json);
+  const json=await stats.json();assert.equal(json.schemaVersion,3);assert.equal(json.connection.canControl,false);assert.equal(json.connection.mobileActive,false);assert.ok('hardware' in json);
   const write=await fetch(base+'/api/models',{method:'POST',headers:{authorization:'Bearer '+key,'content-type':'application/json'},body:'{}'});assert.equal(write.status,403);
   console.log('HTTP page, auth, stats, read-only mode and live telemetry shape passed.');
  }finally{await app.stop();}

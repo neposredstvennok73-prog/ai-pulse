@@ -11,6 +11,15 @@ const safeId=x=>typeof x==='string'&&/^[a-z][a-z0-9-]{0,45}$/.test(x);
 function localAddress(a){
  if(!net.isIPv4(a))return false; const [x,y]=a.split('.').map(Number);return x===10||x===192&&y===168||x===172&&y>=16&&y<=31;
 }
+function createMobilePresence(host, now=Date.now){
+ let last=null;
+ return {
+  observe(ip,agent){
+   if(ip!==host&&localAddress(ip)&&typeof agent==='string'&&/\b(?:Android|iPhone|iPad|iPod)\b/i.test(agent))last=now();
+  },
+  active(){const elapsed=last===null?-1:now()-last;return elapsed>=0&&elapsed<12000;}
+ };
+}
 function selectHost(preferred){
  const ips=Object.values(os.networkInterfaces()).flat().filter(x=>x&&!x.internal&&localAddress(x.address));
  if(preferred){if(!ips.some(x=>x.address===preferred))throw Error('Unassigned private IPv4');return preferred;}
@@ -43,6 +52,7 @@ function createApp(options={}){
  const host=options.host??selectHost(process.env.AI_PULSE_HOST);
  if(!host||!localAddress(host)&&!(options.allowTestLoopback===true&&host==='127.0.0.1'))throw Error('Private LAN IPv4 required');
  const port=options.port??8767, tlsPort=options.tlsPort??8768;
+ const mobile=createMobilePresence(host);
  const prefix=host.split('.').slice(0,3).join('.')+'.';
  const hashes=[...html.matchAll(/<script>([\s\S]*?)<\/script>/gi)].map(x=>"'sha256-"+crypto.createHash('sha256').update(x[1].replace(/\r\n?/g,'\n')).digest('base64')+"'").join(' ');
  const headers={'Cross-Origin-Resource-Policy':'same-origin','Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Permissions-Policy':'camera=(), microphone=(), geolocation=(), usb=(), payment=()',"Content-Security-Policy":"default-src 'none'; script-src "+(hashes||"'none'")+"; style-src 'unsafe-inline'; font-src data:; img-src data:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"};
@@ -79,7 +89,8 @@ function createApp(options={}){
     if(req.method==='GET'){
      if(route==='/stats'){
       const s=reader.snapshot(), managed=(controls.managedState?.()??controls.describe().managed);
-      return json(res,{...s,managed,connection:{secure,canControl:secure}});
+      mobile.observe(ip,req.headers['user-agent']);
+      return json(res,{...s,managed,connection:{secure,canControl:secure,mobileActive:mobile.active()}});
      }
      if(route==='/api/history'){
       const kind=u.searchParams.get('kind')??'speed',source=u.searchParams.get('source')??'qwen',windowMs=Number(u.searchParams.get('window')??45000);
@@ -123,5 +134,5 @@ if(require.main===module){
   process.once('SIGINT',()=>void app.stop());
  }catch(e){console.error(e.message);process.exitCode=1;}
 }
-module.exports={createApp};
+module.exports={createMobilePresence,createApp};
 

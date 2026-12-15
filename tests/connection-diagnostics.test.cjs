@@ -31,7 +31,7 @@ test('manual retry shares one request; reconnect counts down and stops for wrong
   connection:'initial',connectionHint:'',state:null,gotV3:false,tsLatest:0,num:Number.isFinite,
   request:async()=>{calls++;if(nextError)throw nextError;return {schemaVersion:3,hardware:{},updated:now};},
   status:(kind,hint)=>{cx.connection=kind;cx.connectionHint=hint;},
-  render:noop,sampleState:noop,getSpeed:noop,updateModelButtons:noop,companion:false,checkCompanionCompletion:noop,
+  render:noop,sampleState:noop,getSpeed:noop,updateModelButtons:noop,labCapture:noop,labFreshAt:0,performance:{now:()=>now},companion:false,checkCompanionCompletion:noop,
  });
  vm.runInContext(html.slice(start,end)+html.slice(html.indexOf('let timer=0, countdownTimer'),html.indexOf('async function wake()')),cx);
  const go=()=>vm.runInContext('refresh()',cx),manual=()=>buttons.retryNow.onclick();

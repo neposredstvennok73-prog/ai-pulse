@@ -210,6 +210,45 @@ html[data-companion] #connectionNotice:not([hidden]){margin:0 0 4px}
 .companion-foot-left{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px}
 #companionResult:not(:empty){color:#eee;letter-spacing:0}
 #companionResult[data-done=true]{background:#ededed;color:#111;padding:3px 5px;font-weight:600}
+
+#benchCompare{margin-top:12px}
+.bench-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:10px}
+.bench-side{display:grid;min-width:0;gap:5px;color:#b9b9b9;font-size:11px}
+.bench-side select{width:100%;min-width:0;min-height:44px;padding:5px 7px}
+.bench-comparison{display:grid;border:1px solid #333}
+.bench-line{min-width:0;display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr) minmax(0,.87fr);gap:6px;align-items:center;padding:9px 8px;border-bottom:1px solid #303030}
+.bench-line:last-child{border-bottom:0}
+.bench-line span{min-width:0;overflow-wrap:anywhere;font-size:12px;line-height:1.3}
+.bench-line span:not(:first-child){font-variant-numeric:tabular-nums;text-align:right}
+.bench-line span:last-child,.bench-head span{color:#b6b6b6}
+.bench-head{background:#0d0d0d}
+#benchCompareNote{margin:10px 0 0;color:#a9a9a9;font-size:11px;line-height:1.45}
+@media(max-width:390px){.bench-line{padding:8px 5px;gap:4px}.bench-line span{font-size:11px}}
+
+#history .lab-panel{margin-bottom:12px}
+.lab-body p{margin:0;line-height:1.4}
+#labRecord,.lab-transport button{min-height:38px;white-space:nowrap}
+#labRecord:focus-visible,.lab-transport :is(button,input):focus-visible{outline:2px solid #ddd;outline-offset:2px}
+.lab-status{color:#ddd;margin-top:6px!important}
+#labReplay{margin-top:13px}
+.lab-state,.lab-transport{display:flex;justify-content:space-between;align-items:center;gap:9px}
+.lab-state{color:#bcbcbc;font:11px var(--mono);margin-bottom:6px}
+.lab-state strong{color:#e7e7e7;overflow-wrap:anywhere}
+.lab-graph{display:block;width:100%;height:clamp(54px,11vh,96px);border-bottom:1px solid #444;background:repeating-linear-gradient(#1a1a1a 0,#1a1a1a 1px,#000 1px,#000 33%)}
+#labBaselineTrace{stroke:#9b9b9b;stroke-width:1.4;stroke-dasharray:4 3;vector-effect:non-scaling-stroke}
+.lab-ab-row{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:5px 10px;margin-top:8px}
+.lab-ab-row .small-action{min-height:34px}
+#labLegend{font:10px var(--mono);color:#bcbcbc}
+.lab-values .lab-alt{font-size:11px;color:#bbb;font-weight:400;margin-top:3px;white-space:normal}
+#labTrace{stroke:#f1f1f1;stroke-width:1.5;vector-effect:non-scaling-stroke}
+#labCursorLine{stroke:#888;stroke-width:1;vector-effect:non-scaling-stroke}
+.lab-transport{margin-top:6px}.lab-transport input{min-width:0;width:100%;min-height:40px;accent-color:#fff}
+.lab-transport button{background:#151515;color:#eee;border:1px solid #555;border-radius:4px;padding:4px 10px;cursor:pointer}
+.lab-values{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:6px}
+.lab-values div{padding:7px 6px;border:1px solid #353535;min-width:0}
+.lab-values span{font-size:10px;color:#bbb;display:block;margin-bottom:3px}
+.lab-values strong{font-size:clamp(12px,3vw,17px);color:#f0f0f0;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.lab-live-tag{font:10px var(--mono);color:#fff;padding:3px 5px;border:1px solid #777;white-space:nowrap}
 </style><!-- FONT LICENSES
 Copyright 2023 The Hedvig Letters Project Authors (https://github.com/KanonFoundry/HedvigLetters)
 
@@ -400,7 +439,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
 --></head><body>
 <canvas id="art" aria-hidden="true"></canvas>
-<button id="pulseMenuHandle" type="button" aria-label="Показать меню" aria-controls="pulseMenu" aria-expanded="false"><span aria-hidden="true"></span></button><header class="topbar" id="pulseMenu"><div class="top-inner"><div class="brand" id="brand"><span>AI PULSE / 03</span></div><nav class="nav" id="nav" aria-label="Разделы"></nav><span class="badge" id="connection" role="status">Подключение</span><button id="fullscreen" class="icon-button" aria-label="Полноэкранный режим" title="Полноэкранный режим"></button></div></header>
+<button id="pulseMenuHandle" type="button" aria-label="Показать меню" aria-controls="pulseMenu" aria-expanded="false"><span aria-hidden="true"></span></button><header class="topbar" id="pulseMenu"><div class="top-inner"><div class="brand" id="brand"><span>AI PULSE / 03</span></div><nav class="nav" id="nav" aria-label="Разделы"></nav><span class="lab-live-tag" id="labTag" hidden>● Запись</span><span class="badge" id="connection" role="status">Подключение</span><button id="fullscreen" class="icon-button" aria-label="Полноэкранный режим" title="Полноэкранный режим"></button></div></header>
 <main>
 <div class="mast"><div><p class="eyebrow" id="mastKicker">Системная телеметрия</p><h1 id="mastTitle">AI Pulse<span>.</span></h1><button class="small-action" id="companionLaunch" type="button">Второй экран</button></div><span id="pulseSourceHome" hidden></span><label class="source" for="source"><span class="button-label">Источник</span><select id="source"><option value="@auto">Авто</option></select></label></div>
 <div id="connectionNotice" class="notice connection-notice" hidden>
@@ -429,8 +468,32 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 </div><div class="buttons"><button class="primary" data-model-action="start">Запустить</button><button data-model-action="stop">Остановить</button><button data-model-action="restart">Перезапустить</button><button id="showLogs">Логи</button></div><div class="feedback" id="modelFeedback" role="status"></div><pre class="logs" id="logs" hidden></pre></div></section>
 <section class="panel"><header class="panel-head"><h2><span>02</span>Источники</h2></header><div class="list" id="adapterList"></div><div class="list" id="sourceList"></div><form class="block" id="sourceForm"><div class="form-grid"><label>Имя<input id="sourceLabel" maxlength="36" required placeholder="Мой сервер"></label><label>Локальный порт<input id="sourcePort" type="number" min="1024" max="65535" required placeholder="8080"></label><label>Тип<select id="sourceKind"><option value="openai-compatible">OpenAI-compatible</option><option value="llamacpp">llama.cpp</option><option value="ollama">Ollama</option><option value="lmstudio">LM Studio</option><option value="local">Локальный сервер</option></select></label></div><div class="buttons"><button type="submit" id="addSource">Добавить источник</button></div><div class="feedback" id="sourceFeedback" role="status"></div></form><div class="list" id="cloudInfo"></div></section></div></section>
 <section id="hardware" class="view" hidden><div class="deck"><section class="panel"><header class="panel-head"><h2><span>01</span>Компоненты ПК</h2></header><div class="summary" id="hardwareFull"></div></section><section class="panel"><header class="panel-head"><h2><span>02</span>Процесс ИИ</h2></header><div class="list" id="processDetail"></div></section></div></section>
-<section id="history" class="view" hidden><section class="panel"><header class="panel-head"><h2><span>01</span>История генераций</h2><span class="caption" id="historySource">—</span></header><div class="block table-scroll" id="runList"></div></section></section>
-<section id="benchmark" class="view" hidden><div class="deck"><section class="panel"><header class="panel-head"><h2><span>01</span>Измерение</h2></header><div class="block"><p>Сравнивай результаты после смены модели, настроек или оборудования.</p><div class="buttons"><button class="primary" id="runBenchmark">Начать тест</button><button id="cancelBenchmark">Остановить</button></div><div class="feedback" id="benchFeedback" role="status"></div></div></section><section class="panel"><header class="panel-head"><h2><span>02</span>Результаты</h2></header><div class="block table-scroll" id="benchList"></div></section></div></section>
+<section id="history" class="view" hidden>
+<section class="panel lab-panel" id="labPanel" aria-labelledby="labTitle">
+ <header class="panel-head"><h2 id="labTitle">Запись сессии</h2><button type="button" class="small-action" id="labRecord">Записать</button></header>
+ <div class="block lab-body">
+  <p id="labSummary" class="muted">До минуты телеметрии выбранной модели. Текст запросов и ответов не сохраняется.</p>
+  <p id="labNotice" class="lab-status" role="status" hidden></p>
+  <div id="labReplay" hidden>
+   <div class="lab-state"><span id="labTime">0:00 / 0:00</span><strong id="labPhase">—</strong></div>
+   <svg class="lab-graph" viewBox="0 0 600 80" preserveAspectRatio="none" aria-hidden="true"><path id="labBaselineTrace" fill="none"/><path id="labTrace" fill="none"/><line id="labCursorLine" x1="0" y1="0" x2="0" y2="80"/></svg>
+   <div class="lab-transport"><button type="button" id="labPlay">Смотреть</button><input id="labCursor" type="range" min="0" max="1000" step="100" value="0" aria-label="Перемотка записи"></div>
+   <div class="lab-values">
+    <div><span>Скорость</span><strong id="labRate">—</strong><span id="labRateA" class="lab-alt" hidden></span></div>
+    <div><span>VRAM</span><strong id="labVram">—</strong><span id="labVramA" class="lab-alt" hidden></span></div>
+    <div><span>ОЗУ</span><strong id="labRam">—</strong><span id="labRamA" class="lab-alt" hidden></span></div>
+   </div>
+   <div class="lab-ab-row"><button type="button" class="small-action" id="labPin" aria-pressed="false">Закрепить как A</button><span id="labLegend" hidden></span></div>
+  </div>
+ </div>
+</section><section class="panel"><header class="panel-head"><h2><span>01</span>История генераций</h2><span class="caption" id="historySource">—</span></header><div class="block table-scroll" id="runList"></div></section></section>
+<section id="benchmark" class="view" hidden><div class="deck"><section class="panel"><header class="panel-head"><h2><span>01</span>Измерение</h2></header><div class="block"><p>Сравнивай результаты после смены модели, настроек или оборудования.</p><div class="buttons"><button class="primary" id="runBenchmark">Начать тест</button><button id="cancelBenchmark">Остановить</button></div><div class="feedback" id="benchFeedback" role="status"></div></div></section><section class="panel"><header class="panel-head"><h2><span>02</span>Результаты</h2></header><div class="block table-scroll" id="benchList"></div></section></div>
+<section class="panel" id="benchCompare" aria-labelledby="benchCompareTitle"><header class="panel-head"><h2 id="benchCompareTitle"><span>03</span>Сравнение A/B</h2></header><div class="block"><p class="muted" id="benchCompareEmpty">Для сравнения нужны два завершённых теста.</p>
+<div id="benchCompareBody" hidden><div class="bench-pair">
+<label class="bench-side">Тест A · базовый<select id="benchCompareA"></select></label>
+<label class="bench-side">Тест B · сравнить с A<select id="benchCompareB"></select></label>
+</div><div class="bench-comparison" id="benchCompareRows" role="table" aria-label="Сравнение результатов"></div>
+<p id="benchCompareNote">VRAM и ОЗУ — пиковая нагрузка всего ПК во время теста. Чтобы проверить одну настройку, не меняй остальное.</p></div></div></section></section>
 <section id="settings" class="view" hidden><div class="deck"><section class="panel"><header class="panel-head"><h2><span>01</span>Экран</h2></header><div class="block"><label class="setting">Анимации интерфейса и фона <input type="checkbox" id="motion"></label><label class="setting">Не выключать экран <input type="checkbox" id="wake"></label><label class="setting">Смещение пикселей AMOLED <input type="checkbox" id="amoled"></label><div class="feedback" id="wakeMessage"></div></div></section><section class="panel"><header class="panel-head"><h2><span>02</span>Подключение</h2></header><div class="block"><p>ПК и телефон должны быть в одной домашней сети. Ключ подключения не отправляется облачным сервисам.</p><div class="buttons"><button id="retry">Переподключиться</button></div><div class="feedback" id="settingsFeedback"></div></div></section></div></section>
 <footer class="foot"><span>LOCAL LINK / AI PULSE</span><span id="updated">Нет данных</span></footer>
 </main>
@@ -479,7 +542,7 @@ function navigate(id){
  pulseNavMarker(); $('mastTitle').replaceChildren(document.createTextNode(v[3]),mk('span','','.'));set('mastKicker',v[2]);
  if(window.scrollY)window.scrollTo(0,0);
  if(id==='models')modelMetadata(true);
- if(id==='history')getRuns();
+ if(id==='history')getRuns();else pauseLab();
  if(id==='benchmark')loadBench(true);
 }
 $('gotoHardware').onclick=()=>navigate('hardware');
@@ -963,6 +1026,161 @@ function table(id,headers,rows,empty){
  for(const row of rows){const tr=body.insertRow();for(const x of row)tr.append(mk('td','',x??'—'))}
  target.replaceChildren(t);
 }
+
+const labMax=60000,labStep=100,labGap=5500,labVersion=1;
+const labLabels={idle:'В ожидании',load:'Загрузка модели',prefill:'Обработка контекста',decode:'Генерация',stopped:'Модель остановлена',missing:'Источник недоступен',offline:'Нет связи с ПК'};
+function labOptional(v,max){return num(v)&&v<=max?Math.round(v*10)/10:null;}
+function labMemory(v,scale){return num(v)?labOptional(v/scale,16384):null;}
+function labFrame(p,j,elapsed,online){
+ const t=Math.round(Math.max(0,Math.min(labMax,elapsed)));
+ if(!online)return {t,phase:'offline',rate:null,vr:null,ram:null,progress:null};
+ const mode=String(p?.phase||'').toLowerCase(),loading=String(p?.loadStatus||'').toLowerCase();
+ let phase=!p?'missing':['loading','starting','warming'].includes(loading)?'load':
+  !p.running||loading==='unloaded'?'stopped':mode==='prefill'?'prefill':mode==='decode'||num(liveRate(p))?'decode':'idle';
+ return {t,phase,rate:phase==='decode'?labOptional(liveRate(p),100000):null,
+  vr:labMemory(j?.gpu?.used,1024),ram:labMemory(j?.mem?.used,1073741824),
+  progress:phase==='prefill'?labOptional(p.prefill?.percent,100):null};
+}
+function labReadClip(value){
+ if(value?.v!==labVersion||!num(value.length)||value.length<1||value.length>labMax||!Array.isArray(value.frames)||value.frames.length<1||value.frames.length>80)return null;
+ let last=-1;
+ const frames=[];
+ for(const f of value.frames){
+  if(!Number.isInteger(f?.t)||f.t<=last||f.t>value.length||!Object.hasOwn(labLabels,f.phase))return null;
+  last=f.t;frames.push({t:f.t,phase:f.phase,rate:f.phase==='decode'?labOptional(f.rate,100000):null,vr:labOptional(f.vr,16384),ram:labOptional(f.ram,16384),progress:f.phase==='prefill'?labOptional(f.progress,100):null});
+ }
+ return {v:labVersion,length:value.length,when:Number.isSafeInteger(value.when)&&value.when>0?value.when:null,label:typeof value.label==='string'?value.label.slice(0,72):'',frames};
+}
+function labAt(frames,t){
+ let lo=0,hi=frames.length;
+ while(lo<hi){const mid=(lo+hi)>>1;if(frames[mid].t<=t)lo=mid+1;else hi=mid;}
+ const picked=lo?frames[lo-1]:null;
+ return picked&&(picked.phase==='offline'||t-picked.t<=labGap)?picked:null;
+}
+function labCeiling(...clips){
+ return Math.max(5,...clips.flatMap(c=>c?.frames?.map(f=>num(f.rate)?f.rate:0)??[]));
+}
+function labClipAt(clip,t){return clip&&t<=clip.length?labAt(clip.frames,t):null;}
+function labAreDistinct(a,b){
+ return !!(a&&b&&((a.when&&b.when)?a.when!==b.when:JSON.stringify(a)!==JSON.stringify(b)));
+}
+function labTracePath(frames,length,ceiling=labCeiling({frames})){
+ const scaleX=t=>length?600*t/length:0;
+ const chunks=[];let prior=null;
+ for(const f of frames){
+  if(f.phase!=='decode'||!num(f.rate)){prior=null;continue;}
+  const x=scaleX(f.t).toFixed(1),y=(76-72*f.rate/ceiling).toFixed(1);
+  if(prior&&f.t-prior.t<=labGap)chunks.push('L'+x+' '+y);
+  else chunks.push('M'+x+' '+y+'h.1');
+  prior=f;
+ }
+ return chunks.join(' ');
+}
+let labSession=null,labClip=labReadClip(load('lab:latest',null)),labPinned=labReadClip(load('lab:baseline',null)),labA=null,labDuration=0,labPosition=0,labTimer=0,labPlayer=0,labOrigin=0;
+let labFreshAt=-Infinity;
+const labClock=ms=>{const s=Math.floor(ms/1000);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');};
+const labMemoryLabel=n=>fmt(n,'ГиБ');
+function showLabNote(note){
+ $('labNotice').hidden=!note;set('labNotice',note);
+}
+function showLabPosition(pos,writeSlider=true){
+ if(!labClip)return;
+ labPosition=Math.max(0,Math.min(labDuration,pos));
+ const p=labClipAt(labClip,labPosition),a=labClipAt(labA,labPosition),s=$('labCursor');
+ if(writeSlider)s.value=String(Math.round(labPosition/labStep)*labStep);
+ s.setAttribute('aria-valuetext',labClock(labPosition)+' из '+labClock(labDuration));
+ set('labTime',labClock(labPosition)+' / '+labClock(labDuration));
+ const phase=(clip,frame)=>!frame?(labPosition>clip.length?'Запись закончилась':'Нет замера'):labLabels[frame.phase]+(num(frame.progress)?' '+fmt(frame.progress,'%'):'');
+ set('labPhase',labA?'A: '+phase(labA,a)+' · B: '+phase(labClip,p):phase(labClip,p));
+ const b=labA?'B: ':'';
+ set('labRate',b+fmt(p?.rate,'ток/с'));set('labVram',b+labMemoryLabel(p?.vr));set('labRam',b+labMemoryLabel(p?.ram));
+ for(const [id,value] of [['labRateA',fmt(a?.rate,'ток/с')],['labVramA',labMemoryLabel(a?.vr)],['labRamA',labMemoryLabel(a?.ram)]]){
+  $(id).hidden=!labA;if(labA)set(id,'A: '+value);
+ }
+ const x=(600*labPosition/labDuration).toFixed(1),line=$('labCursorLine');
+ line.setAttribute('x1',x);line.setAttribute('x2',x);
+}
+function paintLab(clip){
+ $('labReplay').hidden=!clip;
+ if(!clip)return;
+ labA=labAreDistinct(labPinned,clip)?labPinned:null;
+ labDuration=Math.max(clip.length,labA?.length??0);
+ const pin=$('labPin'),legend=$('labLegend');
+ pin.setAttribute('aria-pressed',String(!!labPinned));set('labPin',labPinned?'Снять A':'Закрепить как A');
+ legend.hidden=!labPinned;set('labLegend',labA?'A — пунктир · B — сплошная':'A закреплена. Запиши сессию B.');
+ set('labSummary',labA?('A: '+(labA.label||'Закреплённая')+' · B: '+(clip.label||'Свежая')+'. Обе от начала записи.'):(clip.label?clip.label+' · ':'')+'Последняя запись. Сохраняется в этом браузере.');
+ const s=$('labCursor'),ceiling=labCeiling(clip,labA);
+ s.max=String(Math.ceil(labDuration/labStep)*labStep);
+ $('labTrace').setAttribute('d',labTracePath(clip.frames,labDuration,ceiling));
+ $('labBaselineTrace').setAttribute('d',labA?labTracePath(labA.frames,labDuration,ceiling):'');
+ showLabPosition(Math.min(clip.frames[0].t,labA?.frames?.[0]?.t??Infinity));
+}
+function pauseLab(){
+ clearInterval(labPlayer);labPlayer=0;
+ set('labPlay','Смотреть');
+}
+function tickLab(){
+ if(!labSession)return;
+ const left=Math.max(0,labMax-(performance.now()-labSession.begin));
+ if(!left){finishLab();return;}
+ set('labRecord','Стоп · '+labClock(Math.ceil(left/1000)*1000));
+}
+function labCapture(j,online){
+ if(!labSession)return;
+ const current=labSession,elapsed=Math.round(performance.now()-current.begin);
+ if(elapsed>=labMax){finishLab();return;}
+ const prev=current.frames.at(-1),stamp=j?.updated;
+ if(online){
+  if(!Number.isSafeInteger(stamp)||stamp===current.stamp)return;
+  current.stamp=stamp;
+ }else if(prev?.phase==='offline')return;
+ if((prev&&elapsed<=prev.t)||current.frames.length>=79)return;
+ const p=online?profiles(j).find(x=>x.id===current.id):null;
+ current.frames.push(labFrame(p,j,elapsed,online));
+}
+function startLab(){
+ if(connection!=='online'||!selected?.running||performance.now()-labFreshAt>6500){
+  showLabNote('Выбери запущенную модель и дождись связи с ПК.');return;
+ }
+ pauseLab();labSession={begin:performance.now(),id:selected.id,label:String(selected.label||'').slice(0,72),stamp:null,frames:[]};
+ if(state)labCapture(state,true);
+ $('labTag').hidden=false;$('labReplay').hidden=true;showLabNote('Запись идёт. Отправь модели запрос и нажми «Стоп», когда закончишь.');
+ tickLab();labTimer=setInterval(tickLab,250);
+}
+function finishLab(){
+ if(!labSession)return;
+ const old=labSession,length=Math.max(1,Math.min(labMax,Math.round(performance.now()-old.begin)));
+ labSession=null;clearInterval(labTimer);labTimer=0;$('labTag').hidden=true;set('labRecord','Записать');
+ if(old.frames.length<2||!old.frames.some(x=>x.phase!=='offline'&&x.phase!=='missing')){
+  paintLab(labClip);showLabNote('Слишком короткая запись. Предыдущая сессия не изменена.');return;
+ }
+ labClip=labReadClip({v:labVersion,length,when:Date.now(),label:old.label,frames:old.frames});
+ if(!labClip){showLabNote('Запись не удалось сохранить.');return;}
+ let persisted=true;
+ try{localStorage.setItem('pulse3:lab:latest',JSON.stringify(labClip));}catch{persisted=false;}
+ paintLab(labClip);
+ if(!persisted)set('labSummary',(labClip.label?labClip.label+' · ':'')+'Запись доступна только до закрытия страницы.');
+ showLabNote(labA?'Запись B готова. Один ползунок перематывает обе сессии.':'Запись готова. Нажми «Смотреть» или передвинь ползунок.');
+}
+$('labRecord').onclick=()=>labSession?finishLab():startLab();
+$('labPin').onclick=()=>{
+ if(!labClip||labSession)return;
+ pauseLab();
+ const next=labPinned?null:labClip;
+ let saved=true;
+ try{if(next)localStorage.setItem('pulse3:lab:baseline',JSON.stringify(next));else localStorage.removeItem('pulse3:lab:baseline');}catch{saved=false;}
+ labPinned=next;paintLab(labClip);
+ showLabNote(saved?(next?'A закреплена. Начни запись B.':'Закрепление A снято.'):'Браузер не сохранил изменение после закрытия страницы.');
+};
+$('labCursor').oninput=()=>{pauseLab();showLabPosition(Number($('labCursor').value),false);};
+$('labPlay').onclick=()=>{
+ if(!labClip)return;
+ if(labPlayer){pauseLab();return;}
+ if(labPosition>=labDuration-100)showLabPosition(0);
+ labOrigin=performance.now()-labPosition;set('labPlay','Пауза');
+ labPlayer=setInterval(()=>{showLabPosition(performance.now()-labOrigin);if(labPosition>=labDuration)pauseLab();},100);
+};
+
 let runsTicket=0;
 async function getRuns(){
  const n=++runsTicket,p=selected;set('historySource',p?.label||'Нет источника');
@@ -1047,19 +1265,84 @@ $('showLogs').onclick=async ()=>{
  catch(e){n.textContent=why(e)}
 };
 const benchRunning=()=>['running','starting','measuring','queued'].includes(String(benchState?.current?.status??benchState?.current?.state??'').toLowerCase());
+function benchTime(row){
+ const t=row?.t??row?.time??row?.timestamp??row?.startedAt??row?.at;
+ const stamp=typeof t==='string'?Date.parse(t):t;
+ return Number.isSafeInteger(stamp)&&stamp>0&&stamp<=8640000000000000?stamp:null;
+}
+function compareBenchRuns(rows){
+ const seen=new Set(),list=[];
+ for(const row of (Array.isArray(rows)?rows:[])){
+  const t=benchTime(row);
+  if(t===null||!row||row.status&&row.status!=='complete')continue;
+  const key=typeof row.id==='string'&&row.id?row.id:String(t)+':'+(row.model||row.modelId||'');
+  if(seen.has(key))continue;seen.add(key);list.push({key,t,row});
+ }
+ return list.sort((a,b)=>b.t-a.t).slice(0,60);
+}
+function benchMeasures(row={}){
+ const ram=row.ramPeakBytes??row.peakRamBytes,vram=row.vramPeakMiB??row.peakVramMiB;
+ return [
+  ['Генерация',row.tps??row.avg??row.generationTps??row.generationRate,'ток/с'],
+  ['До первого токена',row.ttftMs,'мс'],
+  ['Обработка входа',row.prefill??row.prefillRate??row.promptTps??row.promptRate,'ток/с'],
+  ['Пик VRAM',num(vram)?vram/1024:row.peakVramGiB,'ГиБ'],
+  ['Пик ОЗУ',num(ram)?ram/1073741824:row.peakRamGiB,'ГиБ'],
+ ];
+}
+function benchDifference(a,b,unit){
+ if(!num(a)||!num(b))return '—';
+ const diff=b-a,rounded=Math.round(Math.abs(diff)*10)/10;
+ return (rounded===0?'':diff>0?'+':'−')+fmt(rounded,unit);
+}
+function compareBenchRows(a,b){
+ const right=benchMeasures(b);
+ return benchMeasures(a).map(([name,value,unit],i)=>[name,fmt(value,unit),fmt(right[i][1],unit),benchDifference(value,right[i][1],unit)]);
+}
+let comparisonRuns=[],comparisonA='',comparisonB='',benchFetchSeq=0;
+function paintBenchComparison(){
+ const a=comparisonRuns.find(x=>x.key===comparisonA)?.row,b=comparisonRuns.find(x=>x.key===comparisonB)?.row;
+ const node=$('benchCompareRows');
+ const empty=comparisonRuns.length<2;
+ $('benchCompareEmpty').hidden=!empty;$('benchCompareBody').hidden=empty;
+ if(empty){set('benchCompareEmpty',comparisonRuns.length===1?'Есть один завершённый тест. Нужен ещё один для сравнения.':'Для сравнения нужны два завершённых теста.');return;}
+ let rows=a&&b&&comparisonA!==comparisonB?compareBenchRows(a,b):null;
+ const key=JSON.stringify(rows);if(node.dataset.key===key)return;node.dataset.key=key;
+ if(!rows){node.replaceChildren(mk('p','muted','Выбери два разных теста.'));return;}
+ const group=document.createDocumentFragment();
+ [['Показатель','A','B','B − A'],...rows].forEach((cells,i)=>{
+  const line=mk('div','bench-line'+(!i?' bench-head':''));line.setAttribute('role','row');
+  cells.forEach((val,j)=>{const c=mk('span','',val);c.setAttribute('role',i?(j?'cell':'rowheader'):'columnheader');line.append(c);});group.append(line);
+ });node.replaceChildren(group);
+}
+function setBenchComparison(rows){
+ comparisonRuns=rows;
+ const opts=rows.map(({key,t,row})=>{
+  const ctx=num(row.context)?' · контекст '+whole.format(row.context):'';
+  const time=new Date(t).toLocaleString('ru-RU',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit'});
+  return [key,time+' · '+String(row.model||row.modelId||'Без названия')+ctx];
+ });
+ if(!rows.some(x=>x.key===comparisonB))comparisonB=rows[0]?.key||'';
+ if(!rows.some(x=>x.key===comparisonA))comparisonA=rows.find(x=>x.key!==comparisonB)?.key||'';
+ setOptions($('benchCompareA'),opts,comparisonA);
+ setOptions($('benchCompareB'),opts,comparisonB);
+ paintBenchComparison();
+}
+$('benchCompareA').onchange=e=>{comparisonA=e.target.value;paintBenchComparison();};
+$('benchCompareB').onchange=e=>{comparisonB=e.target.value;paintBenchComparison();};
 async function loadBench(force=false){
- if(!force&&Date.now()-benchLastFetch<5000)return;benchLastFetch=Date.now();
+ if(!force&&Date.now()-benchLastFetch<5000)return;benchLastFetch=Date.now();const requestId=++benchFetchSeq;
  if(!modelData&&gotV3)await modelMetadata(false);
  try{
-  benchState=await request('/api/benchmark');
-  const list=(Array.isArray(benchState.results)?benchState.results:[]).slice(-60).reverse();
+  const next=await request('/api/benchmark');if(requestId!==benchFetchSeq)return;
+  benchState=next;const records=compareBenchRuns(benchState?.results);setBenchComparison(records);const list=records.map(x=>x.row);
   table('benchList',['Тест','Модель','Ток/с','Вход','TTFT','VRAM','ОЗУ'],list.map(r=>[
    fmtClock(r.t??r.time??r.timestamp??r.startedAt??r.at),r.model||r.modelId||'—',
    fmt(r.tps??r.avg??r.generationTps??r.generationRate),fmt(r.prefill??r.prefillRate??r.promptTps??r.promptRate),fmt(r.ttftMs,'мс'),
    fmt((r.vramPeakMiB??r.peakVramMiB)!=null?(r.vramPeakMiB??r.peakVramMiB)/1024:r.peakVramGiB,'ГиБ'),fmt((r.ramPeakBytes??r.peakRamBytes)!=null?(r.ramPeakBytes??r.peakRamBytes)/1073741824:r.peakRamGiB,'ГиБ')
   ]),'Нет сохранённых тестов.');
   set('benchFeedback',benchRunning()?'Измерение выполняется…':!controlAllowed()?controlReason():benchState.current?.error?'Тест завершился с ошибкой.':'Готово к запуску.');
- }catch(e){table('benchList',[],[],'Результаты недоступны.');set('benchFeedback',why(e));}
+ }catch(e){if(requestId!==benchFetchSeq)return;setBenchComparison([]);set('benchCompareEmpty','Сохранённые тесты недоступны, пока нет связи с ПК.');table('benchList',[],[],'Результаты недоступны.');set('benchFeedback',why(e));}
  updateModelButtons();
 }
 async function benchmark(action){
@@ -1105,11 +1388,11 @@ async function readStats(){
  try{
   j=await request('/stats',{timeout:3000});if(!hasTelemetryShape(j))throw Error('bad data');
  }catch(e){
-  lastFailure=e;failures++;status('offline',diagnoseConnection(e));render();updateModelButtons();
+  lastFailure=e;failures++;status('offline',diagnoseConnection(e));render();updateModelButtons();labCapture(null,false);
   getSpeed();if(detailKind)getDetail();checkCompanionCompletion();return;
  }
  state=j;gotV3=(j.schemaVersion>=3||!!j.hardware);tsLatest=num(j.updated)?j.updated:Date.now();
- lastFailure=null;failures=0;status('online');render();sampleState(j,tsLatest);if(companion)checkCompanionCompletion();
+ lastFailure=null;failures=0;labFreshAt=performance.now();status('online');render();sampleState(j,tsLatest);labCapture(j,true);if(companion)checkCompanionCompletion();
  getSpeed();if(detailKind)getDetail();if(page==='history'&&ticks%4===0)getRuns();if(page==='benchmark')loadBench();if(page==='models'&&(ticks%5===0||!modelData))modelMetadata(false);
  ticks++;
 }
@@ -1201,7 +1484,7 @@ document.addEventListener('fullscreenchange',()=>{
  if(active){pulseMenu.querySelector('.top-inner').append(pulseSourceLabel);pulseMenuClose();}
  else{clearTimeout(pulseMenuTimer);delete root.dataset.pulseFocus;pulseSourceHome.after(pulseSourceLabel);pulseMenuHandle.setAttribute('aria-expanded','false');(companion?deskFull:control).focus({preventScroll:true});}
 });
-document.addEventListener('visibilitychange',()=>{if(document.hidden){stopRefreshTimers();if(companion)resetCompanionCompletion();for(const [k,v] of localSeries)save('h:'+k,v);}else{refresh();wake();}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){stopRefreshTimers();pauseLab();finishLab();if(companion)resetCompanionCompletion();for(const [k,v] of localSeries)save('h:'+k,v);}else{refresh();wake();}});
 
 
 const garden=$('art'),gctx=garden.getContext('2d'),TAU=Math.PI*2,glyphs='.:+scexoa*#%@';
@@ -1263,7 +1546,8 @@ function tickGarden(now){
 }
 function keepGarden(){if(gardenFrame)cancelAnimationFrame(gardenFrame);gardenFrame=0;if(document.hidden||garden.hidden)return;if(!motion||quiet.matches){drawGarden();return;}lastGardenTick=performance.now();gardenFrame=requestAnimationFrame(tickGarden);}
 addEventListener('resize',()=>{measureGarden();drawGarden()},{passive:true});document.addEventListener('visibilitychange',keepGarden);
-measureGarden();drawGarden();applyMotion();
+measureGarden();drawGarden();applyMotion();paintLab(labClip);
+addEventListener('pagehide',()=>{pauseLab();finishLab();});
 navigate('overview');render();if(load('companion',false)===true)toggleCompanion(true,false);else getSpeed(true);refresh();wake();
 </script></body></html>
 
