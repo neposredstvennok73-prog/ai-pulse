@@ -2,23 +2,26 @@
 'use strict';
 const os=require('node:os'),fs=require('node:fs'),path=require('node:path'),http=require('node:http');
 const {execFile}=require('node:child_process'),{promisify}=require('node:util'),exec=promisify(execFile);
+const {probePolyStrata}=require('./pulse-polystrata.cjs');
 const PS='C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe';
 const PREFIX=__dirname, MODELROOT=process.env.AI_PULSE_MODEL_ROOT||path.join(os.homedir(),'AI-Models');
 const ids=/^[a-z0-9][a-z0-9-]{0,47}$/;
-const adapters=new Set(['qwen','ollama','llamacpp','lmstudio','openai-compatible','custom','openai','codex','deepseek','minimax','kimi']);
-const supportsProbe=new Set(['qwen','ollama','llamacpp','lmstudio','openai-compatible','custom']);
+const adapters=new Set(['qwen','ollama','llamacpp','lmstudio','polystrata','openai-compatible','custom','openai','codex','deepseek','minimax','kimi']);
+const supportsProbe=new Set(['qwen','ollama','llamacpp','lmstudio','polystrata','openai-compatible','custom']);
 const cloud=new Set(['openai','codex','deepseek','minimax','kimi']);
 const graphs=new Set(['speed','gpu','cpu','ram','vram','ssd','gpu-temp','gpu-clock','gpu-power','cpu-temp','cpu-clock','ssd-read','ssd-write']);
+function polyStrataPort(value){const n=Number(value??8080);return Number.isInteger(n)&&n>=1024&&n<=65535&&![8766,8767,8768].includes(n)?n:null;}
 const defaults=[
  ['qwen','Qwen Local','local',['qwen local']],['ollama','Ollama','local',['ollama','ollama app','ollama_llama_server']],
  ['lmstudio','LM Studio','local',['lm studio','lm-studio','llm-engine','lms']],
+ ['polystrata','PolyStrata','local',['strata-poly','polystrata','strata-terminal']],
  ['llamacpp','llama.cpp','local',['llama-server','llama-cli','llama-completion']],
  ['kobold','KoboldCpp','local',['koboldcpp','koboldcpp_nocuda','koboldcpp_cu12']],
  ['jan','Jan','local',['jan','jan-server','cortex-server']],
  ['comfy','ComfyUI','app',['comfyui','comfyui desktop']],
  ['opencode','OpenCode','app',['opencode']],
  ['openai','OpenAI','cloud',[]],['codex','Codex','cloud',[]],['deepseek','DeepSeek','cloud',[]],['minimax','MiniMax','cloud',[]],['kimi','Kimi','cloud',[]],
-].map(([id,label,kind,names])=>({id,label,kind,names,adapter:id,port:null}));
+].map(([id,label,kind,names])=>({id,label,kind,names,adapter:id,port:id==='polystrata'?polyStrataPort(process.env.AI_PULSE_POLYSTRATA_PORT):null}));
 const str=(v,l=130)=>typeof v==='string'&&v.trim()?v.trim().replace(/[\x00-\x1F\x7F]/g,'').slice(0,l):null;
 const num=v=>typeof v==='number'&&Number.isFinite(v)?v:typeof v==='string'&&/^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(v.trim())&&Number.isFinite(+v)?+v:null;
 const field=(v,min=0,max=1e16)=>{const n=num(v);return n!==null&&n>=min&&n<=max?n:null;};
@@ -102,6 +105,7 @@ function getFixedJSON(port,endpoint){
 const modelName=v=>str(v,180)?.split(/[\\/]/).pop()?.replace(/\.gguf$/i,'')??null;
 async function probe(src){
  if(!src.port||!supportsProbe.has(src.adapter))return null;
+  if(src.adapter==='polystrata')return probePolyStrata(src.port,src.port===polyStrataPort(process.env.AI_PULSE_POLYSTRATA_PORT)?process.env.AI_PULSE_POLYSTRATA_API_KEY:undefined);
  const endpoint=src.adapter==='ollama'?'/api/ps':src.adapter==='lmstudio'?'/api/v1/models':'/v1/models';
  const r=await getFixedJSON(src.port,endpoint);
  if(!r.ok)return {connection:r.unauthorized?'authRequired':'unreachable'};
@@ -275,17 +279,18 @@ function createReader({stateDir, getSources, sampleMs=3500}={}){
     const activeModels=list(detail.llamaModels).filter(x=>d?.pids?.includes(x.pid)&&x.model).filter((x,i,a)=>a.findIndex(y=>y.model===x.model&&y.ctxMax===x.ctxMax)===i);
     const processModel=activeModels.length===1?activeModels[0]:null;
     const running=Boolean(d||p?.connection==='ready'||m?.live!==null&&m?.live!==undefined||m?.phase);
+    if(s.adapter==='polystrata'&&p?.completed)storeRun({...p.completed,id:s.id+'-'+p.completed.id,source:s.id});
     const latest=isQ?lastQ:runs.reduce((a,b)=>b.source===s.id&&(!a||a.t<b.t)?b:a,null);
     if(m?.explicitRunId&&m.avg!==null&&!m.phase)storeRun({id:s.id+'-'+m.explicitRunId,source:s.id,t:m.t,model:m.model,quant:m.quant,avg:m.avg,peak:m.peak,tokens:m.tokens,durationMs:m.durationMs,ttftMs:m.ttftMs,prefillRate:m.prefillRate,ctxUsed:m.ctxUsed,ctxMax:m.ctxMax,recordedBy:'local telemetry adapter'});
     const profile={id:s.id,label:s.label,kind:s.kind,adapter:s.adapter,running,cpu:d?.cpu??null,rss:d?.rss??null,vramMiB:d?.vramMiB??null,connection:p?.connection??null,
      models:p?.models??[], live:m?.live??(isQ?l.live:null), last:m?.last??latest?.avg??null, avg:m?.avg??(isQ?activeQ?.avg:null)??latest?.avg??null,
      peak:m?.peak??(isQ?activeQ?.peak:null)??latest?.peak??null,tokens:m?.tokens??(isQ?activeQ?.tokens:null)??latest?.tokens??null,
      durationMs:m?.durationMs??(isQ&&activeQ?null:latest?.durationMs??null),ttftMs:m?.ttftMs??(isQ&&activeQ?null:latest?.ttftMs??null),
-     prefillRate:m?.prefillRate??(isQ?activeQ?.prefillRate:null)??latest?.prefillRate??null,prefill:isQ?l.prefill:null,
+     prefillRate:m?.prefillRate??(isQ?activeQ?.prefillRate:null)??latest?.prefillRate??null,prefill:isQ?l.prefill:p?.prefill??null,
      ctxUsed:m?.ctxUsed??(isQ?activeQ?.ctxUsed:null)??(!running?latest?.ctxUsed:null)??null,ctxMax:m?.ctxMax??p?.ctxMax??field(processModel?.ctxMax,1)??(isQ&&running?l.ctxMax:null)??(!running?latest?.ctxMax:null)??null,
      model:m?.model??p?.model??modelName(processModel?.model)??(isQ&&running?l.model:null)??latest?.model??null,quant:m?.quant??p?.quant??quantName(processModel?.model)??(isQ&&running?l.quant:null)??latest?.quant??null,
      loadStatus:m?.loadStatus??p?.loadStatus??(isQ&&running?l.loadStatus??null:!running&&s.kind==='local'?'offline':null),
-     phase:m?.phase??(m?.live!==null&&m?.live!==undefined?'decode':isQ&&running&&l.phase!=='offline'?l.phase:running?'idle':'offline'),
+     phase:m?.phase??p?.phase??(m?.live!==null&&m?.live!==undefined?'decode':isQ&&running&&l.phase!=='offline'?l.phase:running?'idle':'offline'),
      source:m?'Local adapter':isQ&&(l.live!==null||latest)?'llama.cpp log':p?.connection==='ready'?s.adapter+' API':null,usage:m?.usage??null};
     profile.ctxPercent=profile.ctxUsed!==null&&profile.ctxMax?round(Math.min(100,profile.ctxUsed*100/profile.ctxMax)):null;
     return profile;

@@ -2,7 +2,7 @@
 const fs=require('node:fs'),path=require('node:path'),net=require('node:net'),os=require('node:os'),http=require('node:http'),https=require('node:https'),crypto=require('node:crypto');
 const {createReader}=require('./pulse-read-v3.cjs'),{createControl}=require('./pulse-controls-v3.cjs');
 const ADAPTERS=[
- ['qwen','Qwen Local','local'],['ollama','Ollama','local'],['llamacpp','llama.cpp','local'],['lmstudio','LM Studio','local'],
+ ['qwen','Qwen Local','local'],['polystrata','PolyStrata','local'],['ollama','Ollama','local'],['llamacpp','llama.cpp','local'],['lmstudio','LM Studio','local'],
  ['openai-compatible','OpenAI-compatible API','local'],['custom','Свой локальный сервер','local'],
  ['openai','OpenAI API','unavailable'],['codex','Codex','unavailable'],['deepseek','DeepSeek','unavailable'],['minimax','MiniMax','unavailable'],['kimi','Kimi','unavailable']
 ].map(([id,label,availability])=>({id,label,availability}));
