@@ -1,0 +1,40 @@
+name: Publish AI Pulse beta.2
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-beta2.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      contents: write
+    steps:
+      - name: Retrieve this public source commit
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location --proto '=https' "https://codeload.github.com/$GITHUB_REPOSITORY/tar.gz/$GITHUB_SHA" -o /tmp/ai-pulse-source.tar.gz
+          mkdir -p ai-pulse
+          tar xzf /tmp/ai-pulse-source.tar.gz -C ai-pulse --strip-components=1
+      - name: Test and package Windows x64
+        working-directory: ai-pulse
+        run: |
+          npm ci --ignore-scripts --omit=dev --no-audit --no-fund
+          npm test
+          bash scripts/package-win-x64.sh
+          cd dist
+          sha256sum AI-Pulse-3.0-beta.2-Windows-x64.zip > SHA256SUMS.txt
+      - name: Publish a prerelease without replacing beta.1
+        working-directory: ai-pulse
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release create v3.0-beta.2 dist/AI-Pulse-3.0-beta.2-Windows-x64.zip dist/SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false \
+            --title 'AI Pulse 3.0 Beta 2 · Windows x64' \
+            --notes 'Тестовая сборка: распакуйте ZIP, откройте Start-AI-Pulse.cmd и отсканируйте QR камерой телефона. Node.js уже в комплекте. QR открывает панель в браузере; для APK можно скопировать ссылку со страницы подключения. Проверены QR и защищённый HTTP API; сквозной запуск на Windows ещё проверяется. APK beta.1 доступен в предыдущем релизе. Токены/с PolyStrata пока не поддерживаются.'

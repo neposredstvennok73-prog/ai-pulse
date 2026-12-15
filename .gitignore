@@ -11,3 +11,5 @@ build/
 *pairing*.txt
 *.log
 node_modules/
+
+.npm-stage/
