@@ -1,0 +1,13 @@
+dist/
+build/
+*.apk
+*.idsig
+*.p12
+*.jks
+*.keystore
+*.pem
+*.key
+.env*
+*pairing*.txt
+*.log
+node_modules/
