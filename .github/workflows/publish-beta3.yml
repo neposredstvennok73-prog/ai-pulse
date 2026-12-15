@@ -8,7 +8,7 @@ permissions:
   contents: read
 jobs:
   publish:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[publish-beta3]'))
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     permissions:
@@ -34,6 +34,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          if gh release view v3.0-beta.3 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then exit 0; fi
           gh release create v3.0-beta.3 dist/AI-Pulse-3.0-beta.3-Windows-x64.zip dist/SHA256SUMS.txt \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false \
             --title 'AI Pulse 3.0 Beta 3 · Windows x64' \
