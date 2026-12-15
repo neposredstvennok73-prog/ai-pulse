@@ -44,6 +44,7 @@ public final class MainActivity extends Activity {
 
   private android.content.SharedPreferences prefs;
   private PairingStore pairing;
+  private PhoneAlerts phoneAlerts;
   private FrameLayout root, stage;
   private LinearLayout body;
   private WebView web;
@@ -82,6 +83,7 @@ public final class MainActivity extends Activity {
     getWindow().getDecorView().setSystemUiVisibility(0);
     prefs=getSharedPreferences("qwen_monitor_settings",MODE_PRIVATE);
     pairing=new PairingStore(prefs);
+    phoneAlerts=new PhoneAlerts(this,ui);
     keepAwake=prefs.getBoolean("native_keep_awake",false);
     protectAmoled=prefs.getBoolean("native_protect_amoled",true);
     WebView.setWebContentsDebuggingEnabled(false);
@@ -112,6 +114,7 @@ public final class MainActivity extends Activity {
     root=new FrameLayout(this);root.setBackgroundColor(BLACK);setContentView(root);
   }
   private void showConnect(){
+    phoneAlerts.stop();
     if(full!=null)exitFull();setMonitorImmersive(false);updateAwake(false);
     getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
     if(web!=null){disposeWeb();}
@@ -205,8 +208,18 @@ public final class MainActivity extends Activity {
       @Override public void onPageFinished(WebView v,String l){
         if(v==web&&!loadError&&mainUrl(Uri.parse(l))){retryAttempt=0;ui.removeCallbacks(retry);palette(v);}
       }
-      @Override public void onReceivedError(WebView v,WebResourceRequest r,WebResourceError e){if(r.isForMainFrame()&&v==web)showError();}
-      @Override public void onReceivedHttpError(WebView v,WebResourceRequest r,WebResourceResponse e){if(r.isForMainFrame()&&v==web&&e.getStatusCode()>=400)showError();}
+      @Override public void onReceivedError(WebView v,WebResourceRequest r,WebResourceError e){if(!r.isForMainFrame()||v!=web)return;
+        int code=e.getErrorCode();
+        if(code==ERROR_FAILED_SSL_HANDSHAKE)showError("Не удалось проверить защищённое подключение. Проверь HTTPS-сертификат сервера и ссылку в разделе «Связь».");
+        else if(code==ERROR_TIMEOUT)showError("ПК не ответил вовремя. Проверь, что AI Pulse запущен на ПК, а телефон в той же сети.");
+        else showError("Монитор на ПК недоступен. Запусти AI Pulse на ПК, подключи телефон к той же сети и проверь IP и порт в разделе «Связь».");
+      }
+      @Override public void onReceivedHttpError(WebView v,WebResourceRequest r,WebResourceResponse e){if(!r.isForMainFrame()||v!=web)return;
+        int code=e.getStatusCode();
+        if(code==401)showError("Монитор отклонил вход. Открой «Связь» и вставь новую полную ссылку с ПК, включая ключ после #.");
+        else if(code==403)showError("Сервер отклонил подключение. Проверь, что телефон и ПК в одной домашней сети, и скопируй актуальную ссылку с ПК.");
+        else if(code>=400)showError("По этому адресу монитор не открылся (HTTP "+code+"). Проверь ссылку в разделе «Связь» и запусти AI Pulse на ПК.");
+      }
     });
     web.setWebChromeClient(new WebChromeClient(){
       @Override public void onShowCustomView(View v,CustomViewCallback cb){
@@ -219,6 +232,7 @@ public final class MainActivity extends Activity {
     reload.setOnClickListener(v->{retryAttempt=0;loadMonitor(true);});
     edit.setOnClickListener(v->showConnect());
     loadMonitor(true);
+    refreshAlerts();
     ui.removeCallbacks(panelShift);if(foreground)ui.postDelayed(panelShift,15000L);
   }
   private int dpSigned(int p){return p<0?-dp(-p):dp(p);}
@@ -228,8 +242,8 @@ public final class MainActivity extends Activity {
     state.setText(explicit?"Подключение к ПК…":"Восстанавливаю связь…");
     state.setVisibility(View.VISIBLE);web.setAlpha(0f);web.loadUrl(address.toString());
   }
-  private void showError(){
-    if(loadError)return;loadError=true;state.setText("ПК недоступен. Повторю подключение автоматически.");
+  private void showError(String message){
+    if(loadError)return;loadError=true;state.setText(message);
     state.setVisibility(View.VISIBLE);web.setAlpha(0f);ui.removeCallbacks(retry);
     if(foreground)ui.postDelayed(retry,Math.min(30000L,2000L << Math.min(4,retryAttempt++)));
   }
@@ -248,12 +262,31 @@ public final class MainActivity extends Activity {
         else c.show(WindowInsets.Type.systemBars());}
     }else d.setSystemUiVisibility(on?5894:0);
   }
+  private void refreshAlerts(){
+    if(foreground&&web!=null&&prefs.getBoolean("native_alerts",false))phoneAlerts.start(address);
+    else phoneAlerts.stop();
+  }
+  @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results){
+    super.onRequestPermissionsResult(code,permissions,results);
+    if(code==962){
+      boolean granted=results.length>0&&results[0]==android.content.pm.PackageManager.PERMISSION_GRANTED;
+      prefs.edit().putBoolean("native_alerts",granted).apply();refreshAlerts();
+    }
+  }
   private void screenPreferences(){
-    final String[] names={"Не выключать экран","Сдвиг и затемнение AMOLED"};
+    final String[] names={"Не выключать экран","Сдвиг и затемнение AMOLED","Уведомления, пока монитор открыт"};
     new AlertDialog.Builder(this).setTitle("Режим монитора")
-      .setMultiChoiceItems(names,new boolean[]{keepAwake,protectAmoled},(dlg,which,checked)->{
+      .setMultiChoiceItems(names,new boolean[]{keepAwake,protectAmoled,prefs.getBoolean("native_alerts",false)},(dlg,which,checked)->{
         if(which==0){keepAwake=checked;updateAwake(true);}
-        else {protectAmoled=checked;resetPixelShift();}
+        else if(which==1){protectAmoled=checked;resetPixelShift();}
+        else {
+          if(checked&&Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED){
+            dlg.dismiss();
+            requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},962);
+          }else{
+            prefs.edit().putBoolean("native_alerts",checked).apply();refreshAlerts();
+          }
+        }
         prefs.edit().putBoolean("native_keep_awake",keepAwake).putBoolean("native_protect_amoled",protectAmoled).apply();
         lastInteraction=SystemClock.uptimeMillis();if(web!=null&&!loadError)web.setAlpha(1f);
       }).setPositiveButton("На весь экран",(d,w)->setMonitorImmersive(true))
@@ -266,10 +299,10 @@ public final class MainActivity extends Activity {
   @Override public void onBackPressed(){if(full!=null){exitFull();return;}if(immersive){setMonitorImmersive(false);return;}super.onBackPressed();}
   @Override public void onUserInteraction(){super.onUserInteraction();lastInteraction=SystemClock.uptimeMillis();resetPixelShift();
     if(web!=null&&!loadError&&state!=null&&state.getVisibility()==View.GONE)web.setAlpha(1f);}
-  @Override protected void onPause(){foreground=false;ui.removeCallbacks(retry);ui.removeCallbacks(panelShift);updateAwake(false);if(web!=null){web.onPause();web.pauseTimers();}super.onPause();}
+  @Override protected void onPause(){foreground=false;phoneAlerts.stop();ui.removeCallbacks(retry);ui.removeCallbacks(panelShift);updateAwake(false);if(web!=null){web.onPause();web.pauseTimers();}super.onPause();}
   @Override protected void onResume(){super.onResume();foreground=true;if(web!=null){web.onResume();web.resumeTimers();updateAwake(true);lastInteraction=SystemClock.uptimeMillis();
-    if(loadError){ui.removeCallbacks(retry);ui.postDelayed(retry,500L);}ui.removeCallbacks(panelShift);ui.postDelayed(panelShift,15000L);}}
+    if(loadError){ui.removeCallbacks(retry);ui.postDelayed(retry,500L);}ui.removeCallbacks(panelShift);ui.postDelayed(panelShift,15000L);}refreshAlerts();}
   @Override public void onWindowFocusChanged(boolean hasFocus){super.onWindowFocusChanged(hasFocus);if(hasFocus&&immersive)setMonitorImmersive(true);}
-  private void disposeWeb(){ui.removeCallbacks(retry);ui.removeCallbacks(panelShift);if(web==null)return;WebView w=web;web=null;w.stopLoading();if(w.getParent() instanceof ViewGroup)((ViewGroup)w.getParent()).removeView(w);w.destroy();} @Override protected void onDestroy(){disposeWeb();super.onDestroy();}
+  private void disposeWeb(){ui.removeCallbacks(retry);ui.removeCallbacks(panelShift);if(web==null)return;WebView w=web;web=null;w.stopLoading();if(w.getParent() instanceof ViewGroup)((ViewGroup)w.getParent()).removeView(w);w.destroy();} @Override protected void onDestroy(){phoneAlerts.close();disposeWeb();super.onDestroy();}
 }
 

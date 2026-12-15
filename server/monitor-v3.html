@@ -260,7 +260,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 <button id="pulseMenuHandle" type="button" aria-label="Показать меню" aria-controls="pulseMenu" aria-expanded="false"><span aria-hidden="true"></span></button><header class="topbar" id="pulseMenu"><div class="top-inner"><div class="brand" id="brand"><span>AI PULSE / 03</span></div><nav class="nav" id="nav" aria-label="Разделы"></nav><span class="badge" id="connection" role="status">Подключение</span><button id="fullscreen" class="icon-button" aria-label="Полноэкранный режим" title="Полноэкранный режим"></button></div></header>
 <main>
 <div class="mast"><div><p class="eyebrow" id="mastKicker">Системная телеметрия</p><h1 id="mastTitle">AI Pulse<span>.</span></h1></div><span id="pulseSourceHome" hidden></span><label class="source" for="source"><span class="button-label">Источник</span><select id="source"><option value="@auto">Авто</option></select></label></div>
-<div id="connectionNotice" class="notice" hidden></div>
+<div id="connectionNotice" class="notice" role="status" aria-live="polite" hidden></div>
 <section id="overview" class="view"><div class="deck">
 <section class="panel"><header class="panel-head"><h2><span>01</span>Скорость генерации</h2><div class="period" id="period" aria-label="Период графика"></div></header>
 <div class="hero" id="hero"><div class="rate-line"><strong class="mega" id="rate">—</strong><span class="unit">ТОК/С</span></div><p class="desc" id="rateDescription">Ожидаю телеметрию</p></div>
@@ -300,7 +300,7 @@ $('brand').prepend(icon('pulse'));$('fullscreen').append(icon('full'));$('closeD
 const sections=[['overview','Overview','Системная телеметрия','AI Pulse'],['models','Models','ПРОФИЛИ И ПОДКЛЮЧЕНИЯ','Models'],['hardware','Hardware','НАГРУЗКА И ДАТЧИКИ','Hardware'],['history','History','СЕССИИ ГЕНЕРАЦИИ','History'],['benchmark','Benchmark','ТЕСТИРОВАНИЕ СИСТЕМЫ','Benchmark'],['settings','Settings','ПАРАМЕТРЫ МОНИТОРА','Settings']];
 const names={gpu:'GPU',vram:'Видеопамять',cpu:'CPU',ram:'Оперативная память',ssd:'Активность SSD'};
 const periods=[[45000,'45 с'],[300000,'5 мин'],[900000,'15 мин'],[3600000,'1 ч']];
-const token=location.hash.slice(1);let page='overview', source=load('source','@auto'), selected=null, state=null, connection='initial', seq=0, tsLatest=0;
+const token=location.hash.slice(1);let connectionHint='', page='overview', source=load('source','@auto'), selected=null, state=null, connection='initial', seq=0, tsLatest=0;
 let speedWindow=load('speedWindow',45000), hardwareWindow=45000, detailKind=null, detailTrigger=null, drawnValue=null, tween=0;
 let modelData=null, modelBusy=false, benchBusy=false, benchState=null, metadataAt=0, gotV3=false, activeModelVersion='', logOpen=false, benchLastFetch=0;
 let speedSeries=[],detailSeries=[],apiError='';
@@ -358,8 +358,23 @@ $('source').onchange=()=>{
  const control=$('source');if(motion&&!quiet.matches&&control.animate)control.animate([{opacity:.56},{opacity:1}],{duration:260,easing:'ease-out'});
  render();getSpeed(true);if(page==='history')getRuns();
 };
+function diagnoseConnection(e){
+ if(e?.message==='pairing_missing')return 'Нет ключа подключения. Открой полную ссылку или заново отсканируй QR на ПК.';
+ if(e?.status===401)return 'Ключ подключения не подошёл. Заново отсканируй QR на ПК или вставь новую ссылку.';
+ if(e?.message==='lan_only'||e?.status===403)return 'ПК отвечает, но доступ запрещён. Проверь, что телефон и ПК в одной домашней сети.';
+ if(e?.status||e?.message==='bad data'||e instanceof SyntaxError)return 'По этому адресу нет данных AI Pulse. Проверь адрес и порт в окне запуска на ПК.';
+ return 'ПК не отвечает. Проверь, запущен ли AI Pulse на ПК и подключён ли телефон к той же сети.';
+}
+function noSpeedHint(p){
+ if(p?.connection==='authRequired')return p.adapter==='polystrata'
+  ?'PolyStrata требует API-ключ. Укажи AI_PULSE_POLYSTRATA_API_KEY на ПК и перезапусти AI Pulse.'
+  :'Источник требует авторизацию. Проверь его настройки на ПК.';
+ if(!p)return 'ПК на связи. Выбери источник в меню или запусти модель на ПК.';
+ if(p.running)return 'ПК на связи. Дождись первого ответа модели: замеров пока нет.';
+ return 'ПК на связи. Запусти выбранную модель на ПК и отправь тестовый запрос.';
+}
 function status(kind,msg){
- const prev=connection;connection=kind;const badge=$('connection');badge.dataset.state=kind;
+ const prev=connection;connection=kind;connectionHint=msg||'';const badge=$('connection');badge.dataset.state=kind;
  if(prev!==kind){badge.classList.remove('pulse-connected');if(kind==='online'&&motion&&!quiet.matches){void badge.offsetWidth;badge.classList.add('pulse-connected');}}set('connection',kind==='online'?'НА СВЯЗИ':kind==='initial'?'ПОДКЛЮЧЕНИЕ':'НЕТ СВЯЗИ');
  $('connectionNotice').hidden=kind==='online'||kind==='initial';set('connectionNotice',msg||'');$('hero').classList.toggle('offline',kind!=='online');
  if(kind!=='online')$('hero').ariaLabel='Текущая скорость недоступна';
@@ -394,7 +409,7 @@ function pilot(){
  const p=selected, live=p?.running&&p.phase!=='prefill'&&num(p.live)?p.live:null, online=connection==='online';
  const last=num(p?.avg)?p.avg:p?.last, current=online&&num(live)?live:null;
  const shown=current??(online&&num(last)?last:null);displayRate(shown);document.querySelector('.rate-line').dataset.mode=num(current)?'live':num(shown)?'last':'none';
- set('rateDescription',!online?'Текущая скорость недоступна':source==='@system'?'Выбран только мониторинг ПК':p?(num(current)?'Сейчас':num(shown)?'Последний ответ · '+phaseText(p):phaseText(p))+' · '+p.label:'Нет данных от выбранного источника');
+ set('rateDescription',!online?'Текущая скорость недоступна':source==='@system'?'Выбран только мониторинг ПК':p?(num(current)?'Сейчас':num(shown)?'Последний ответ · '+phaseText(p):['prefill','decode'].includes(p.phase)?phaseText(p):noSpeedHint(p))+' · '+p.label:noSpeedHint(p));
  return {p,last,current};
 }
 function kv(parent,data){
@@ -655,11 +670,11 @@ async function refresh(force=false){
   getSpeed();if(detailKind)getDetail();if(page==='history'&&ticks%4===0)getRuns();if(page==='benchmark')loadBench();if(page==='models'&&(ticks%5===0||!modelData))modelMetadata(false);
   ticks++;
  }catch(e){
-  failures++;status('offline',e?.status===401?why(e):'ПК не отвечает. Переподключаюсь автоматически; старые измерения остаются в истории.');render();updateModelButtons();
+  failures++;status('offline',diagnoseConnection(e));render();updateModelButtons();
   getSpeed();if(detailKind)getDetail();
  }finally{busy=false;if(!document.hidden)timer=setTimeout(refresh,failures?Math.min(12000,1200*2**Math.min(failures,4)):1800);}
 }
-$('retry').onclick=()=>{failures=0;set('settingsFeedback','Проверяю подключение…');refresh(true).then(()=>set('settingsFeedback',connection==='online'?'ПК на связи.':'ПК пока не отвечает.'))};
+$('retry').onclick=()=>{failures=0;set('settingsFeedback','Проверяю подключение…');refresh(true).then(()=>set('settingsFeedback',connection==='online'?'ПК на связи.':connectionHint||'Подключение ещё проверяется.'))};
 async function wake(){
  if(wakeLock){try{await wakeLock.release()}catch{}wakeLock=null;}
  if(!wakeOn||document.hidden)return;
