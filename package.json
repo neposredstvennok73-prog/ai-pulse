@@ -1,8 +1,8 @@
 {
   "name":"ai-pulse-desktop",
-  "version":"3.0.0-beta.6",
+  "version":"3.0.0-beta.7",
   "private":true,
   "engines":{"node":">=22"},
   "dependencies":{"qrcode":"1.5.4"},
-  "scripts":{"test":"node tests/beta-smoke.cjs && node --test tests/desktop-pairing.test.cjs tests/polystrata.test.cjs tests/connection-diagnostics.test.cjs tests/windows-network.test.cjs tests/windows-ready.test.cjs"}
+  "scripts":{"test":"node tests/beta-smoke.cjs && node tests/speed-inspector.test.cjs && node --test tests/desktop-pairing.test.cjs tests/polystrata.test.cjs tests/connection-diagnostics.test.cjs tests/windows-network.test.cjs tests/windows-ready.test.cjs"}
 }

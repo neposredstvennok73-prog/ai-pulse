@@ -19,3 +19,37 @@ test('distinguishes connected hardware from absent model speed and adapter authe
  assert.match(noSpeedHint({adapter:'polystrata',connection:'authRequired'}),/API-ключ/);
  assert.match(noSpeedHint(null),/ПК на связи/);
 });
+
+test('manual retry shares one request; reconnect counts down and stops for wrong keys',async()=>{
+ const texts={},buttons={},timers=new Map();
+ let now=10000,serial=0,calls=0,nextError={name:'AbortError'},onlineListener=null;
+ const noop=()=>{};
+ const cx=vm.createContext({
+  Date:{now:()=>now},setTimeout:(fn,ms)=>{const id=++serial;timers.set(id,{fn,ms});return id;},clearTimeout:id=>timers.delete(id),
+  document:{hidden:false},addEventListener:(name,fn)=>{if(name==='online')onlineListener=fn;},
+  $:id=>buttons[id]??={},set:(id,t)=>texts[id]=t,page:'overview',detailKind:null,
+  connection:'initial',connectionHint:'',state:null,gotV3:false,tsLatest:0,num:Number.isFinite,
+  request:async()=>{calls++;if(nextError)throw nextError;return {schemaVersion:3,hardware:{},updated:now};},
+  status:(kind,hint)=>{cx.connection=kind;cx.connectionHint=hint;},
+  render:noop,sampleState:noop,getSpeed:noop,updateModelButtons:noop,companion:false,checkCompanionCompletion:noop,
+ });
+ vm.runInContext(html.slice(start,end)+html.slice(html.indexOf('let timer=0, countdownTimer'),html.indexOf('async function wake()')),cx);
+ const go=()=>vm.runInContext('refresh()',cx),manual=()=>buttons.retryNow.onclick();
+ const first=go(); assert.equal(go(),first);assert.equal(buttons.retryNow.disabled,true);
+ await first;assert.equal(calls,1);assert.equal(cx.connection,'offline');assert.match(texts.connectionCountdown,/3 с/);
+ assert.ok([...timers.values()].some(x=>x.ms===2400));
+ now+=400;const [id,count]=[...timers].find(([,x])=>x.ms===400);timers.delete(id);count.fn();assert.match(texts.connectionCountdown,/2 с/);
+ nextError=null;onlineListener();await go();assert.equal(calls,2);assert.equal(cx.connection,'online');assert.equal(texts.connectionCountdown,'');assert.ok([...timers.values()].some(x=>x.ms===1800));
+ nextError={status:401};await manual();assert.equal(timers.size,0);assert.match(cx.connectionHint,/не подошёл/);
+ onlineListener();await go();assert.equal(calls,3);
+ nextError=null;await manual();assert.equal(calls,4);assert.equal(cx.connection,'online');
+ cx.document.hidden=true;vm.runInContext('stopRefreshTimers()',cx);onlineListener();await go();assert.equal(calls,4);assert.equal(timers.size,0);
+});
+test('invalid stats cannot appear connected and only transient errors auto-retry',()=>{
+ const {hasTelemetryShape,canAutoRetry,retryDelay}=vm.runInNewContext(html.slice(start,end)+'\n({hasTelemetryShape,canAutoRetry,retryDelay})');
+ for(const x of [{},[],null,{hardware:null},{q:[]}])assert.equal(hasTelemetryShape(x),false);
+ assert.equal(hasTelemetryShape({hardware:{}}),true);assert.equal(hasTelemetryShape({q:{}}),true);
+ for(const x of [{status:401},{status:403},{status:404},{message:'bad data'},{name:'SyntaxError'}])assert.equal(canAutoRetry(x),false);
+ for(const x of [{name:'AbortError'},{status:429},{status:503}])assert.equal(canAutoRetry(x),true);
+ assert.equal(retryDelay(0),1800);assert.equal(retryDelay(10),12000);
+});
