@@ -26,7 +26,33 @@ namespace AIPulse.Windows
             }
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
-            Application.Run(new MainWindow());
+            bool lifecycleTest = Array.IndexOf(args, "--lifecycle-test") >= 0;
+            if (lifecycleTest)
+            {
+                using (var test = new MainWindow(true))
+                {
+                    Application.Run(test);
+                    return test.LifecycleVerified ? 0 : 2;
+                }
+            }
+            using (var activation = new System.Threading.EventWaitHandle(false, System.Threading.EventResetMode.AutoReset, @"Local\AI-Pulse-Show-6"))
+            using (var mutex = new System.Threading.Mutex(false, @"Local\AI-Pulse-Launcher-6"))
+            {
+                bool acquired;
+                try { acquired = mutex.WaitOne(0); }
+                catch (System.Threading.AbandonedMutexException) { acquired = true; }
+                if (!acquired) { activation.Set(); return 0; }
+                try
+                {
+                    using (var window = new MainWindow(false))
+                    {
+                        var listener = System.Threading.ThreadPool.RegisterWaitForSingleObject(activation, delegate { window.RequestShow(); }, null, -1, false);
+                        try { Application.Run(window); }
+                        finally { listener.Unregister(null); }
+                    }
+                }
+                finally { mutex.ReleaseMutex(); }
+            }
             return 0;
         }
     }
@@ -41,10 +67,14 @@ namespace AIPulse.Windows
         private readonly Panel qrPanel;
         private readonly Button open, copy, retry, network;
         private readonly Timer timeout;
+        private readonly NotifyIcon tray;
+        private readonly ContextMenuStrip trayMenu;
+        private readonly bool lifecycleTest;
+        internal bool LifecycleVerified { get; private set; }
         private Process child;
         private Uri panel;
         private string host;
-        private bool closing, failed;
+        private bool closing, failed, quitRequested, trayNoticeShown;
 
         internal sealed class Reply
         {
@@ -56,8 +86,9 @@ namespace AIPulse.Windows
             public string message { get; set; }
         }
 
-        internal MainWindow()
+        internal MainWindow(bool lifecycleTest)
         {
+            this.lifecycleTest = lifecycleTest;
             Text = "AI Pulse";
             Font = new Font("Segoe UI", 10f);
             BackColor = Color.FromArgb(16, 20, 28);
@@ -67,6 +98,12 @@ namespace AIPulse.Windows
             StartPosition = FormStartPosition.CenterScreen;
             FormBorderStyle = FormBorderStyle.FixedSingle;
             MaximizeBox = false;
+            if (lifecycleTest) { Opacity = 0; ShowInTaskbar = false; }
+            trayMenu = new ContextMenuStrip();
+            trayMenu.Items.Add("Показать QR-код", null, delegate { ShowPairing(); });
+            trayMenu.Items.Add("Выключить монитор", null, delegate { QuitMonitor(); });
+            tray = new NotifyIcon { Icon = SystemIcons.Application, Text = "AI Pulse", ContextMenuStrip = trayMenu, Visible = false };
+            tray.DoubleClick += delegate { ShowPairing(); };
 
             Label tag = MakeLabel("ЛОКАЛЬНЫЙ МОНИТОР", 24, 20, 364, 20, 9f, muted);
             tag.Font = new Font("Segoe UI", 9f, FontStyle.Bold);
@@ -80,7 +117,7 @@ namespace AIPulse.Windows
             qrPlaceholder = new Label { Dock = DockStyle.Fill, ForeColor = muted, Text = "Здесь будет QR-код", TextAlign = ContentAlignment.MiddleCenter };
             qrPanel.Controls.Add(qrPlaceholder);
             qrPanel.Controls.Add(qr);
-            hint = MakeLabel("Камера телефона → панель в браузере.\nОба устройства должны быть в одной сети.", 24, 414, 364, 44, 9f, muted);
+            hint = MakeLabel("Камера телефона → панель в браузере.\nОдна домашняя сеть. Закрыть окно → в трей.", 24, 414, 364, 44, 9f, muted);
             hint.TextAlign = ContentAlignment.MiddleCenter;
             open = MakeButton("Открыть панель", 24, 467, 364, 38, true);
             copy = MakeButton("Копировать ссылку", 24, 516, 162, 29, false);
@@ -147,6 +184,7 @@ namespace AIPulse.Windows
             status.Text = "● Нет связи";
             detail.Text = text;
             retry.Visible = true;
+            if (lifecycleTest) QuitMonitor();
         }
 
         private void StartBackend()
@@ -171,7 +209,11 @@ namespace AIPulse.Windows
             };
             current.ErrorDataReceived += delegate { }; // Drain silently; never log reply or stderr.
             current.Exited += delegate { OnUi(delegate {
-                if (child == current && !failed) SetFailure("Служба AI Pulse остановилась. Проверь сеть и нажми «Повторить».");
+                if (child == current && !failed)
+                {
+                    SetFailure("Служба AI Pulse остановилась. Проверь сеть и нажми «Повторить».");
+                    if (!Visible && !lifecycleTest) tray.ShowBalloonTip(4000, "AI Pulse: нет связи", "Открой AI Pulse рядом с часами и нажми «Повторить».", ToolTipIcon.Warning);
+                }
             }); };
             child = current;
             try
@@ -202,7 +244,9 @@ namespace AIPulse.Windows
                 string text = error.IndexOf("EADDRINUSE", StringComparison.OrdinalIgnoreCase) >= 0
                     || error.IndexOf("порт занят", StringComparison.OrdinalIgnoreCase) >= 0
                     ? "Порт занят. Если AI Pulse уже открыт, закрой лишнее окно и нажми «Повторить»."
-                    : "Не удалось подключиться к сети. Выбери «Другая сеть» или проверь Wi-Fi и Ethernet.";
+                    : error.IndexOf("PAIRING_NOT_READY", StringComparison.Ordinal) >= 0
+                        ? "Сервер не ответил на проверку. QR скрыт. Нажми «Повторить»."
+                        : "Не удалось подключиться к сети. Выбери «Другая сеть» или проверь Wi-Fi и Ethernet.";
                 SetFailure(text); return;
             }
             Uri dest;
@@ -232,7 +276,13 @@ namespace AIPulse.Windows
             status.Text = "● На связи";
             string name = Regex.Replace(reply.networkName ?? "", @"[\p{C}]", "").Trim();
             if (name.Length > 48) name = name.Substring(0, 48);
-            detail.Text = name.Length == 0 ? "Домашняя сеть подключена." : "Сеть: " + name;
+            detail.Text = name.Length == 0 ? "Домашняя сеть подключена." : "Сеть: " + name + " · " + dest.Host + ":" + dest.Port;
+            if (lifecycleTest) BeginInvoke(new Action(delegate {
+                Process saved = child;
+                Close();
+                LifecycleVerified = !Visible && panel != null && saved != null && child == saved && !saved.HasExited;
+                QuitMonitor();
+            }));
         }
 
         private static long Dimension(byte[] a, int i)
@@ -306,14 +356,45 @@ namespace AIPulse.Windows
             finally { current.Dispose(); }
         }
 
+        internal void RequestShow() { OnUi(ShowPairing); }
+
+        private void ShowPairing()
+        {
+            if (closing) return;
+            Show();
+            if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
+            Activate();
+        }
+
+        private void QuitMonitor()
+        {
+            quitRequested = true;
+            Close();
+        }
+
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
             base.OnFormClosing(e);
             if (e.Cancel) return;
+            if (!quitRequested && e.CloseReason == CloseReason.UserClosing)
+            {
+                e.Cancel = true;
+                if (!lifecycleTest) tray.Visible = true;
+                Hide();
+                if (!lifecycleTest && !trayNoticeShown)
+                {
+                    trayNoticeShown = true;
+                    tray.ShowBalloonTip(3500, "AI Pulse работает", "Чтобы показать QR или выключить монитор, нажми значок AI Pulse рядом с часами.", ToolTipIcon.Info);
+                }
+                return;
+            }
             closing = true;
             StopBackend();
             ClearPairing();
             timeout.Dispose();
+            tray.Visible = false;
+            tray.Dispose();
+            trayMenu.Dispose();
         }
     }
 }

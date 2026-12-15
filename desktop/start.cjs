@@ -3,9 +3,9 @@ const fs=require('node:fs/promises'),os=require('node:os'),path=require('node:pa
 const {execFile}=require('node:child_process');
 const {createInterface}=require('node:readline/promises');
 const qr=require('qrcode');
-const {createApp}=require('../server/ai-pulse-v3.cjs');
 const {pairingLink,createPairPage}=require('./pair.cjs');
 const {findNetwork}=require('./network.cjs');
+const {confirmPairing,applyLocalTelemetry}=require('./ready.cjs');
 const windowMode=process.argv.includes('--window');
 const emit=x=>process.stdout.write(JSON.stringify(x)+'\n');
 async function chooseHost(){
@@ -23,14 +23,17 @@ async function chooseHost(){
  }finally{rl.close();}
 }
 async function main(){
+ await applyLocalTelemetry(path.join(__dirname,'telemetry.local.json'));
+ const {createApp}=require('../server/ai-pulse-v3.cjs');
  const {address:host,name:networkName}=await chooseHost(),port=8767;
  const root=path.join(os.homedir(),'AppData','Local','AI Pulse Beta');
- const app=createApp({host,port,stateDir:path.join(root,'v3'),pairingDir:root});
+ const app=createApp({host,port,stateDir:path.join(root,'v3-desktop'),pairingDir:root});
  let pair;
  try{
   await app.start();
   const secret=(await fs.readFile(path.join(root,'pairing.txt'),'utf8')).trim();
   const panelUrl=pairingLink(host,port,secret);
+  await confirmPairing(panelUrl);
   if(windowMode){
    const png=await qr.toBuffer(panelUrl,{width:360,margin:4,errorCorrectionLevel:'M'});
    emit({kind:'ready',panelUrl,qrPngBase64:png.toString('base64'),networkName});

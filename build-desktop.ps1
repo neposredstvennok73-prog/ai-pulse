@@ -1,4 +1,4 @@
-﻿param(
+param(
   [Parameter(Mandatory=$true)][string]$RuntimeDirectory,
   [string]$DependenciesDirectory = "$PSScriptRoot\node_modules"
 )
@@ -12,7 +12,7 @@ if($LASTEXITCODE -or $nodeVersion -ne 'v24.24.0'){throw 'Unexpected Node runtime
 $root=$PSScriptRoot
 $dist=Join-Path $root 'dist'
 New-Item -ItemType Directory -Path $dist -Force|Out-Null
-$out=Join-Path $dist 'AI-Pulse-3.0-beta.5-Windows-x64.zip'
+$out=Join-Path $dist 'AI-Pulse-3.0-beta.6-Windows-x64.zip'
 if(Test-Path -LiteralPath $out){throw 'Release ZIP already exists; will not overwrite it'}
 $stage=Join-Path $dist ('stage-'+[guid]::NewGuid().ToString('n'))
 $app=Join-Path $stage 'AI-Pulse-Windows'
@@ -43,5 +43,5 @@ try {
  }
 }finally{$z.Dispose()}
 $hash=(Get-FileHash -Algorithm SHA256 -LiteralPath $out).Hash.ToLowerInvariant()
-"$hash  AI-Pulse-3.0-beta.5-Windows-x64.zip"|Set-Content -LiteralPath (Join-Path $dist 'SHA256SUMS-Windows.txt') -Encoding ASCII
+"$hash  AI-Pulse-3.0-beta.6-Windows-x64.zip"|Set-Content -LiteralPath (Join-Path $dist 'SHA256SUMS-Windows.txt') -Encoding ASCII
 Write-Output $out
