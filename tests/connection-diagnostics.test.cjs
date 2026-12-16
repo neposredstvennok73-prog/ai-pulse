@@ -25,7 +25,7 @@ test('manual retry shares one request; reconnect counts down and stops for wrong
  let now=10000,serial=0,calls=0,nextError={name:'AbortError'},onlineListener=null;
  const noop=()=>{};
  const cx=vm.createContext({
-  Date:{now:()=>now},setTimeout:(fn,ms)=>{const id=++serial;timers.set(id,{fn,ms});return id;},clearTimeout:id=>timers.delete(id),
+  AbortController, Date:{now:()=>now},setTimeout:(fn,ms)=>{const id=++serial;timers.set(id,{fn,ms});return id;},clearTimeout:id=>timers.delete(id),
   document:{hidden:false},addEventListener:(name,fn)=>{if(name==='online')onlineListener=fn;},
   $:id=>buttons[id]??={},set:(id,t)=>texts[id]=t,page:'overview',detailKind:null,
   connection:'initial',connectionHint:'',state:null,gotV3:false,tsLatest:0,num:Number.isFinite,
@@ -52,4 +52,44 @@ test('invalid stats cannot appear connected and only transient errors auto-retry
  for(const x of [{status:401},{status:403},{status:404},{message:'bad data'},{name:'SyntaxError'}])assert.equal(canAutoRetry(x),false);
  for(const x of [{name:'AbortError'},{status:429},{status:503}])assert.equal(canAutoRetry(x),true);
  assert.equal(retryDelay(0),1800);assert.equal(retryDelay(10),12000);
+});
+
+test('returning to AI Pulse cancels a stale poll and resumes immediately without a false failure',async()=>{
+ const texts={},buttons={},listeners={},timers=new Map(),calls=[],states=[];
+ let id=0;
+ const cx=vm.createContext({
+  AbortController,setTimeout:(fn,ms)=>{timers.set(++id,{fn,ms});return id;},clearTimeout:key=>timers.delete(key),
+  document:{hidden:false},addEventListener:(name,fn)=>listeners[name]=fn,
+  $:key=>buttons[key]??={},set:(key,value)=>texts[key]=value,page:'overview',detailKind:null,
+  connection:'online',state:null,gotV3:false,tsLatest:0,num:Number.isFinite,
+  request:(_path,{signal})=>new Promise((resolve,reject)=>{
+   calls.push({signal,resolve});
+   signal.addEventListener('abort',()=>reject(Object.assign(Error('abort'),{name:'AbortError'})),{once:true});
+  }),
+  status:kind=>{states.push(kind);cx.connection=kind;},
+  render(){},sampleState(){},getSpeed(){},updateModelButtons(){},labCapture(){},labFreshAt:0,
+  performance:{now:()=>10},companion:false,checkCompanionCompletion(){},
+ });
+ vm.runInContext(html.slice(start,end)+html.slice(html.indexOf('let timer=0, countdownTimer'),html.indexOf('async function wake()')),cx);
+ const go=()=>vm.runInContext('refresh()',cx);
+ const first=go();
+ cx.document.hidden=true;vm.runInContext('suspendRefresh()',cx);
+ assert.equal(calls[0].signal.aborted,true);
+ assert.equal(timers.size,0);
+ cx.document.hidden=false;
+ vm.runInContext('resumeConnection()',cx);
+ listeners.online();
+ await first;
+ assert.equal(calls.length,2);
+ assert.deepEqual(states,[]);
+ calls[1].resolve({schemaVersion:3,hardware:{},updated:20});
+ await go();
+ assert.deepEqual(states,['online']);
+ assert.deepEqual([...timers.values()].map(x=>x.ms),[1800]);
+ listeners.pageshow({persisted:false});
+ assert.equal(calls.length,2);
+ listeners.pageshow({persisted:true});
+ assert.equal(calls.length,3);
+ calls[2].resolve({schemaVersion:3,hardware:{},updated:30});
+ await go();
 });

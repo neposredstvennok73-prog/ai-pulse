@@ -54,7 +54,16 @@ public final class MainActivity extends Activity {
   private Uri address; private boolean loadError, foreground, immersive;
   private boolean keepAwake, protectAmoled;
   private int retryAttempt;
-  private long lastInteraction;
+  private long lastInteraction, nextDiscovery, loadStarted;
+  private boolean discovering;
+  private final Runnable checkConnection=new Runnable(){public void run(){
+    WebView active=web;if(!foreground||active==null)return;
+    if(loadError||(state.getVisibility()==View.VISIBLE&&SystemClock.elapsedRealtime()-loadStarted>=3000L))discoverPc();
+    else active.evaluateJavascript("document.getElementById('connection')?.dataset.state",value->{
+      if(active==web&&"\"offline\"".equals(value))discoverPc();
+    });
+    ui.postDelayed(this,4000L);
+  }};
   private final Handler ui = new Handler(Looper.getMainLooper());
   private View nativeBar, nativeDivider;
   private final Runnable retry = () -> { if(foreground && web!=null && loadError) loadMonitor(false); };
@@ -232,13 +241,47 @@ public final class MainActivity extends Activity {
     reload.setOnClickListener(v->{retryAttempt=0;loadMonitor(true);});
     edit.setOnClickListener(v->showConnect());
     loadMonitor(true);
+    ui.removeCallbacks(checkConnection);if(foreground)ui.postDelayed(checkConnection,1000L);
     refreshAlerts();
     ui.removeCallbacks(panelShift);if(foreground)ui.postDelayed(panelShift,15000L);
+  }
+  private void discoverPc(){
+    final Uri previous=address;final WebView active=web;long now=SystemClock.elapsedRealtime();
+    if(!foreground||active==null||previous==null||!"http".equals(previous.getScheme())||discovering||now<nextDiscovery)return;
+    android.net.ConnectivityManager manager=(android.net.ConnectivityManager)getSystemService(CONNECTIVITY_SERVICE);
+    if(manager==null)return;
+    android.net.Network network=null;java.net.Inet4Address local=null;
+    java.util.List<android.net.Network> networks=new java.util.ArrayList<>(Arrays.asList(manager.getAllNetworks()));
+    android.net.Network primary=manager.getActiveNetwork();
+    if(primary!=null&&networks.remove(primary))networks.add(0,primary);
+    for(android.net.Network n:networks){
+      android.net.NetworkCapabilities caps=manager.getNetworkCapabilities(n);
+      android.net.LinkProperties props=manager.getLinkProperties(n);
+      if(caps==null||props==null||!caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI)||caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN)||!caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_RESTRICTED))continue;
+      for(android.net.LinkAddress link:props.getLinkAddresses())if(link.getAddress() instanceof java.net.Inet4Address&&link.getAddress().isSiteLocalAddress()){
+        network=n;local=(java.net.Inet4Address)link.getAddress();break;
+      }
+      if(network!=null)break;
+    }
+    if(network==null)return;
+    final android.net.Network wifi=network;final java.net.Inet4Address ip=local;
+    discovering=true;nextDiscovery=now+10000L;
+    new Thread(()->{
+      String found=LanDiscovery.find(previous.toString(),ip,wifi::bindSocket);
+      ui.post(()->{
+        discovering=false;
+        if(found==null||!foreground||active!=web||!previous.equals(address))return;
+        android.net.LinkProperties current=manager.getLinkProperties(wifi);
+        if(current==null||current.getLinkAddresses().stream().noneMatch(a->ip.equals(a.getAddress())))return;
+        Uri fresh=normalize(found);
+        if(fresh!=null&&pairing.save(fresh.toString()))showMonitor(fresh);
+      });
+    },"ai-pulse-lan-discovery").start();
   }
   private int dpSigned(int p){return p<0?-dp(-p):dp(p);}
   private void resetPixelShift(){if(web!=null){web.setTranslationX(0);web.setTranslationY(0);}}
   private void loadMonitor(boolean explicit){
-    if(web==null||address==null)return;loadError=false;ui.removeCallbacks(retry);
+    if(web==null||address==null)return;loadError=false;loadStarted=SystemClock.elapsedRealtime();ui.removeCallbacks(retry);
     state.setText(explicit?"Подключение к ПК…":"Восстанавливаю связь…");
     state.setVisibility(View.VISIBLE);web.setAlpha(0f);web.loadUrl(address.toString());
   }
@@ -299,10 +342,11 @@ public final class MainActivity extends Activity {
   @Override public void onBackPressed(){if(full!=null){exitFull();return;}if(immersive){setMonitorImmersive(false);return;}super.onBackPressed();}
   @Override public void onUserInteraction(){super.onUserInteraction();lastInteraction=SystemClock.uptimeMillis();resetPixelShift();
     if(web!=null&&!loadError&&state!=null&&state.getVisibility()==View.GONE)web.setAlpha(1f);}
-  @Override protected void onPause(){foreground=false;phoneAlerts.stop();ui.removeCallbacks(retry);ui.removeCallbacks(panelShift);updateAwake(false);if(web!=null){web.onPause();web.pauseTimers();}super.onPause();}
+  @Override protected void onPause(){foreground=false;ui.removeCallbacks(checkConnection);phoneAlerts.stop();ui.removeCallbacks(retry);ui.removeCallbacks(panelShift);updateAwake(false);if(web!=null){web.onPause();web.pauseTimers();}super.onPause();}
   @Override protected void onResume(){super.onResume();foreground=true;if(web!=null){web.onResume();web.resumeTimers();updateAwake(true);lastInteraction=SystemClock.uptimeMillis();
+    ui.removeCallbacks(checkConnection);ui.postDelayed(checkConnection,600L);
     if(loadError){ui.removeCallbacks(retry);ui.postDelayed(retry,500L);}ui.removeCallbacks(panelShift);ui.postDelayed(panelShift,15000L);}refreshAlerts();}
   @Override public void onWindowFocusChanged(boolean hasFocus){super.onWindowFocusChanged(hasFocus);if(hasFocus&&immersive)setMonitorImmersive(true);}
-  private void disposeWeb(){ui.removeCallbacks(retry);ui.removeCallbacks(panelShift);if(web==null)return;WebView w=web;web=null;w.stopLoading();if(w.getParent() instanceof ViewGroup)((ViewGroup)w.getParent()).removeView(w);w.destroy();} @Override protected void onDestroy(){phoneAlerts.close();disposeWeb();super.onDestroy();}
+  private void disposeWeb(){ui.removeCallbacks(checkConnection);ui.removeCallbacks(retry);ui.removeCallbacks(panelShift);if(web==null)return;WebView w=web;web=null;w.stopLoading();if(w.getParent() instanceof ViewGroup)((ViewGroup)w.getParent()).removeView(w);w.destroy();} @Override protected void onDestroy(){phoneAlerts.close();disposeWeb();super.onDestroy();}
 }
 

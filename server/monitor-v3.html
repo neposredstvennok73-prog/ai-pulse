@@ -644,6 +644,8 @@ function status(kind,msg){
 async function request(path,options={}){
  if(!token)throw Object.assign(Error('pairing_missing'),{status:401});
  const ctrl=new AbortController(),alarm=setTimeout(()=>ctrl.abort(),options.timeout||4500);
+ const abort=()=>ctrl.abort();
+ if(options.signal?.aborted)abort();else options.signal?.addEventListener('abort',abort,{once:true});
  try{
   const response=await fetch(path,{method:options.data?'POST':'GET',headers:{Authorization:'Bearer '+token,...(options.data?{'Content-Type':'application/json'}:{})},body:options.data?JSON.stringify(options.data):undefined,cache:'no-store',signal:ctrl.signal});
   if(!response.ok){
@@ -651,7 +653,7 @@ async function request(path,options={}){
    throw Object.assign(new Error(message),{status:response.status});
   }
   return await response.json();
- }finally{clearTimeout(alarm);}
+ }finally{clearTimeout(alarm);options.signal?.removeEventListener('abort',abort);}
 }
 function why(e){const x=String(e?.message||'');const notes={other_local_engine_running:'Другая модель уже работает. Останови её в родном приложении, затем повтори.',managed_model_not_ready:'Сначала запусти модель в разделе Models и дождись готовности.',source_limit:'Достигнут лимит источников. Удали ненужный источник и повтори.',reserved_port_in_use:'Этот порт уже занят или зарезервирован. Выбери другой.'};if(Object.hasOwn(notes,x))return notes[x];if(x==='tls_required')return 'Для этой операции нужен защищённый HTTPS. Мониторинг по HTTP продолжает работать.';if(x==='pairing_missing'||e?.status===401)return 'Ссылка подключения устарела или введена не полностью.';if(e?.status===404)return 'Эта функция недоступна на текущей версии сервера.';if(e?.status===409)return 'Операция сейчас недоступна: сервер занят или не запущен.';if(e?.status===400)return 'Проверь параметры и выбранную модель.';if(e?.status===403)return 'Сервер не разрешил эту операцию.';return 'Нет ответа от сервера. Попробуй ещё раз.'}
 function displayRate(next){
@@ -1353,8 +1355,17 @@ async function benchmark(action){
 }
 $('runBenchmark').onclick=()=>benchmark('run');$('cancelBenchmark').onclick=()=>benchmark('cancel');
 let timer=0, countdownTimer=0, pendingRefresh=null, failures=0, ticks=0, retryAt=0, lastFailure=null;
+let refreshController=null, resumeRefresh=false;
 function stopRefreshTimers(){
  clearTimeout(timer);clearTimeout(countdownTimer);retryAt=0;
+}
+function suspendRefresh(){
+ stopRefreshTimers();resumeRefresh=false;refreshController?.abort();
+}
+function resumeConnection(){
+ if(document.hidden||lastFailure&&!canAutoRetry(lastFailure))return;
+ if(pendingRefresh){resumeRefresh=true;refreshController.abort();return;}
+ refresh();
 }
 function paintRetry(){
  const button=$('retryNow');
@@ -1379,15 +1390,23 @@ function refresh(force=false){
  if(pendingRefresh)return pendingRefresh;
  if(document.hidden||(!force&&lastFailure&&!canAutoRetry(lastFailure)))return Promise.resolve();
  stopRefreshTimers();
- pendingRefresh=readStats().finally(()=>{pendingRefresh=null;planRefresh();});
+ refreshController=new AbortController();
+ pendingRefresh=readStats(refreshController.signal).finally(()=>{
+  pendingRefresh=null;refreshController=null;
+  const resume=resumeRefresh;resumeRefresh=false;
+  if(resume&&!document.hidden&&(!lastFailure||canAutoRetry(lastFailure)))refresh();else planRefresh();
+ });
  paintRetry();
  return pendingRefresh;
 }
-async function readStats(){
+async function readStats(signal){
  let j;
  try{
-  j=await request('/stats',{timeout:3000});if(!hasTelemetryShape(j))throw Error('bad data');
+  j=await request('/stats',{timeout:3000,signal});
+  if(signal.aborted)return;
+  if(!hasTelemetryShape(j))throw Error('bad data');
  }catch(e){
+  if(signal.aborted)return;
   lastFailure=e;failures++;status('offline',diagnoseConnection(e));render();updateModelButtons();labCapture(null,false);
   getSpeed();if(detailKind)getDetail();checkCompanionCompletion();return;
  }
@@ -1402,7 +1421,8 @@ $('retry').onclick=async ()=>{
  await refresh(true);
  set('settingsFeedback',connection==='online'?'ПК на связи.':connectionHint||'Подключение ещё проверяется.');
 };
-addEventListener('online',()=>{if(connection!=='online'&&!document.hidden&&(!lastFailure||canAutoRetry(lastFailure)))refresh();});
+addEventListener('online',resumeConnection);
+addEventListener('pageshow',event=>{if(event.persisted)resumeConnection();});
 async function wake(){
  if(wakeLock){try{await wakeLock.release()}catch{}wakeLock=null;}
  if(!wakeOn||document.hidden)return;
@@ -1484,7 +1504,7 @@ document.addEventListener('fullscreenchange',()=>{
  if(active){pulseMenu.querySelector('.top-inner').append(pulseSourceLabel);pulseMenuClose();}
  else{clearTimeout(pulseMenuTimer);delete root.dataset.pulseFocus;pulseSourceHome.after(pulseSourceLabel);pulseMenuHandle.setAttribute('aria-expanded','false');(companion?deskFull:control).focus({preventScroll:true});}
 });
-document.addEventListener('visibilitychange',()=>{if(document.hidden){stopRefreshTimers();pauseLab();finishLab();if(companion)resetCompanionCompletion();for(const [k,v] of localSeries)save('h:'+k,v);}else{refresh();wake();}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){suspendRefresh();pauseLab();finishLab();if(companion)resetCompanionCompletion();for(const [k,v] of localSeries)save('h:'+k,v);}else{resumeConnection();wake();}});
 
 
 const garden=$('art'),gctx=garden.getContext('2d'),TAU=Math.PI*2,glyphs='.:+scexoa*#%@';

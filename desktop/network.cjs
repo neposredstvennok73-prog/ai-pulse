@@ -45,4 +45,8 @@ async function findNetwork(requested=process.env.AI_PULSE_HOST){
  const routes=requested||candidates.length===1?[]:await windowsRoutes();
  return {candidates,match:chooseNetwork(candidates,routes,requested)};
 }
-module.exports={candidatesFrom,chooseNetwork,findNetwork};
+function replacementAddress(interfaces,name,current){
+ const links=candidatesFrom(interfaces).filter(x=>x.name===name);
+ return links.length===1&&links[0].address!==current?links[0].address:null;
+}
+module.exports={candidatesFrom,chooseNetwork,findNetwork,replacementAddress};

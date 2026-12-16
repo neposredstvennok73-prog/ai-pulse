@@ -4,7 +4,7 @@ const {execFile}=require('node:child_process');
 const {createInterface}=require('node:readline/promises');
 const qr=require('qrcode');
 const {pairingLink,createPairPage}=require('./pair.cjs');
-const {findNetwork}=require('./network.cjs');
+const {findNetwork,replacementAddress}=require('./network.cjs');
 const {confirmPairing,applyLocalTelemetry}=require('./ready.cjs');
 const windowMode=process.argv.includes('--window');
 const emit=x=>process.stdout.write(JSON.stringify(x)+'\n');
@@ -27,17 +27,19 @@ async function main(){
  const {createApp}=require('../server/ai-pulse-v3.cjs');
  const {address:host,name:networkName}=await chooseHost(),port=8767;
  const root=path.join(os.homedir(),'AppData','Local','AI Pulse Beta');
- const app=createApp({host,port,stateDir:path.join(root,'v3-desktop'),pairingDir:root});
- let pair;
+ const startApp=address=>createApp({host:address,port,stateDir:path.join(root,'v3-desktop'),pairingDir:root});
+ let app=startApp(host), currentHost=host, pair;
+ const ready=async address=>{
+  const key=(await fs.readFile(path.join(root,'pairing.txt'),'utf8')).trim();
+  const url=pairingLink(address,port,key);
+  await confirmPairing(url);
+  if(windowMode)emit({kind:'ready',panelUrl:url,qrPngBase64:await qr.toBuffer(url,{width:360,margin:4,errorCorrectionLevel:'M'}).then(x=>x.toString('base64')),networkName});
+  return url;
+ };
  try{
   await app.start();
-  const secret=(await fs.readFile(path.join(root,'pairing.txt'),'utf8')).trim();
-  const panelUrl=pairingLink(host,port,secret);
-  await confirmPairing(panelUrl);
-  if(windowMode){
-   const png=await qr.toBuffer(panelUrl,{width:360,margin:4,errorCorrectionLevel:'M'});
-   emit({kind:'ready',panelUrl,qrPngBase64:png.toString('base64'),networkName});
-  }else{
+  const panelUrl=await ready(host);
+  if(!windowMode){
    pair=await createPairPage(panelUrl);
    console.log('AI Pulse работает. Окно можно свернуть; чтобы остановить, нажми Ctrl+C.');
    console.log('Если браузер не открылся, открой эту страницу на самом ПК: '+pair.url);
@@ -52,8 +54,24 @@ async function main(){
   if(e.code==='EADDRNOTAVAIL')throw Error('Адрес этой сети изменился. Выбери сеть заново.');
   throw e;
  }
- let stopping=false;
- async function stop(){if(stopping)return;stopping=true;if(windowMode)process.stdin.pause();await Promise.all([pair?.close(),app.stop()]);}
+ let stopping=false,moving=null;
+ async function rebind(){
+  // Do not switch to a VPN or another adapter, or guess among several addresses.
+  const next=replacementAddress(os.networkInterfaces(),networkName,app?currentHost:null);
+  if(!next)return;
+  const prior=app;app=null;
+  await prior?.stop();if(stopping)return;
+  let replacement;
+  try{
+   replacement=startApp(next);await replacement.start();
+   if(stopping){await replacement.stop();return;}
+   await ready(next);app=replacement;currentHost=next;
+  }catch{await replacement?.stop();}
+ }
+ const timer=windowMode?setInterval(()=>{
+  if(!stopping&&!moving)moving=rebind().catch(()=>{}).finally(()=>{moving=null;});
+ },3000):null;
+ async function stop(){if(stopping)return;stopping=true;clearInterval(timer);if(windowMode)process.stdin.pause();await moving;await Promise.all([pair?.close(),app?.stop()]);}
  process.once('SIGINT',()=>void stop());process.once('SIGTERM',()=>void stop());
  if(windowMode){process.stdin.once('end',()=>void stop());process.stdin.resume();}
 }

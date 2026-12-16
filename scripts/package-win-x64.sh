@@ -14,7 +14,7 @@ unzip -p "$work/$archive" "node-$version-win-x64/node.exe" > "$out/runtime/node.
 unzip -p "$work/$archive" "node-$version-win-x64/LICENSE" > "$out/runtime/LICENSE-Node.js.txt"
 cp -R desktop server licenses package.json package-lock.json Start-AI-Pulse.cmd README.md "$out"
 npm --prefix "$out" ci --cache "${NPM_CONFIG_CACHE:-$work/npm-cache}" --ignore-scripts --omit=dev --no-audit --no-fund
-result="$PWD/dist/AI-Pulse-3.0-beta.4-Windows-x64.zip"
+result="$PWD/dist/AI-Pulse-3.0-beta.9-Windows-x64.zip"
 if [[ -e "$result" ]]; then echo "Output already exists: $result" >&2; exit 1; fi
 (cd "$work" && zip -q -r "$result" AI-Pulse-Windows)
 echo "$result"

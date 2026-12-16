@@ -1,6 +1,7 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),net=require('node:net'),os=require('node:os'),http=require('node:http'),https=require('node:https'),crypto=require('node:crypto');
 const {createReader}=require('./pulse-read-v3.cjs'),{createControl}=require('./pulse-controls-v3.cjs');
+const {createDiscovery}=require('./pulse-discovery.cjs');
 const ADAPTERS=[
  ['qwen','Qwen Local','local'],['polystrata','PolyStrata','local'],['ollama','Ollama','local'],['llamacpp','llama.cpp','local'],['lmstudio','LM Studio','local'],
  ['openai-compatible','OpenAI-compatible API','local'],['custom','Свой локальный сервер','local'],
@@ -53,6 +54,7 @@ function createApp(options={}){
  if(!host||!localAddress(host)&&!(options.allowTestLoopback===true&&host==='127.0.0.1'))throw Error('Private LAN IPv4 required');
  const port=options.port??8767, tlsPort=options.tlsPort??8768;
  const mobile=createMobilePresence(host);
+ const discovery=localAddress(host)&&[8766,8767].includes(port)&&options.discovery!==false?createDiscovery({host,port,key:token}):null;
  const prefix=host.split('.').slice(0,3).join('.')+'.';
  const hashes=[...html.matchAll(/<script>([\s\S]*?)<\/script>/gi)].map(x=>"'sha256-"+crypto.createHash('sha256').update(x[1].replace(/\r\n?/g,'\n')).digest('base64')+"'").join(' ');
  const headers={'Cross-Origin-Resource-Policy':'same-origin','Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Permissions-Policy':'camera=(), microphone=(), geolocation=(), usb=(), payment=()',"Content-Security-Policy":"default-src 'none'; script-src "+(hashes||"'none'")+"; style-src 'unsafe-inline'; font-src data:; img-src data:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"};
@@ -120,9 +122,9 @@ function createApp(options={}){
  if(tls)servers.push({server:https.createServer({key:tls.key,cert:tls.cert,minVersion:'TLSv1.2'},handler(true)),port:tlsPort});
  for(const {server} of servers){server.headersTimeout=5000;server.requestTimeout=7000;server.keepAliveTimeout=5000;server.maxConnections=24;server.maxHeadersCount=24;}
  return {host,port,tlsPort,start:async()=>{
-  try{for(const {server,port:p} of servers){await new Promise((ok,fail)=>{server.once('error',fail);server.listen(p,host,()=>{server.off('error',fail);ok();});});}reader.start();}
+  try{for(const {server,port:p} of servers){await new Promise((ok,fail)=>{server.once('error',fail);server.listen(p,host,()=>{server.off('error',fail);ok();});});}await discovery?.start();reader.start();}
   catch(e){for(const {server} of servers)if(server.listening)server.close();throw e;}
- },stop:async()=>{reader.stop();await Promise.all(servers.filter(({server})=>server.listening).map(({server})=>new Promise(done=>server.close(done))));}};
+ },stop:async()=>{reader.stop();await discovery?.stop();await Promise.all(servers.filter(({server})=>server.listening).map(({server})=>new Promise(done=>server.close(done))));}};
 }
 if(require.main===module){
  try{

@@ -17,4 +17,4 @@ Step (Join-Path $t 'aapt2.exe') @('compile','--dir',"$a\res",'-o',"$b\compiled-r
 Step (Join-Path $t 'aapt2.exe') @('link','-I',$j,'--manifest',"$a\AndroidManifest.xml",'-o',"$b\base.apk","$b\compiled-res.zip")
 Push-Location -LiteralPath "$b\dex"
 try{Step (Join-Path $t 'aapt.exe') @('add',"$b\base.apk",'classes.dex')}finally{Pop-Location}
-Step (Join-Path $t 'zipalign.exe') @('-f','4',"$b\base.apk","$out\AI-Pulse-3.0-beta.4-unsigned.apk")
+Step (Join-Path $t 'zipalign.exe') @('-f','4',"$b\base.apk","$out\AI-Pulse-3.0-beta.9-unsigned.apk")
