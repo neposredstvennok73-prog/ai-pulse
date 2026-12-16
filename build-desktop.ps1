@@ -15,7 +15,7 @@ if(Test-Path -LiteralPath (Join-Path $root 'desktop\telemetry.local.json')){
 }
 $dist=Join-Path $root 'dist'
 New-Item -ItemType Directory -Path $dist -Force|Out-Null
-$out=Join-Path $dist 'AI-Pulse-3.0-beta.9-Windows-x64.zip'
+$out=Join-Path $dist 'AI-Pulse-3.0-rc.1-Windows-x64.zip'
 if(Test-Path -LiteralPath $out){throw 'Release ZIP already exists; will not overwrite it'}
 $stage=Join-Path $dist ('stage-'+[guid]::NewGuid().ToString('n'))
 $app=Join-Path $stage 'AI-Pulse-Windows'
@@ -28,7 +28,7 @@ $exe=Join-Path $app 'AI-Pulse.exe'
 $cscArgs=@('/nologo','/target:winexe','/platform:x64','/langversion:5','/codepage:65001','/optimize+','/r:System.dll','/r:System.Core.dll','/r:System.Drawing.dll','/r:System.Windows.Forms.dll','/r:System.Web.Extensions.dll',('/out:'+$exe))
 $icon=Join-Path $root 'desktop\windows\ai-pulse.ico'
 if(Test-Path -LiteralPath $icon){$cscArgs+=('/win32icon:'+$icon)}
-& $csc @cscArgs $src
+& $csc @cscArgs $src (Join-Path $root 'desktop\windows\ReleaseUpdates.cs')
 if($LASTEXITCODE -or !(Test-Path -LiteralPath $exe)){throw 'Could not compile the Windows launcher'}
 $test=Start-Process -FilePath $exe -ArgumentList '--self-test' -Wait -PassThru -WindowStyle Hidden
 if($test.ExitCode -ne 0){throw "Launcher self-test failed: $($test.ExitCode)"}
@@ -46,5 +46,5 @@ try {
  }
 }finally{$z.Dispose()}
 $hash=(Get-FileHash -Algorithm SHA256 -LiteralPath $out).Hash.ToLowerInvariant()
-"$hash  AI-Pulse-3.0-beta.9-Windows-x64.zip"|Set-Content -LiteralPath (Join-Path $dist 'SHA256SUMS-Windows.txt') -Encoding ASCII
+"$hash  AI-Pulse-3.0-rc.1-Windows-x64.zip"|Set-Content -LiteralPath (Join-Path $dist 'SHA256SUMS-Windows.txt') -Encoding ASCII
 Write-Output $out

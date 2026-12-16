@@ -1,9 +1,9 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="app.qwenpulse.monitor.beta" android:versionCode="309" android:versionName="3.0-beta.9">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="app.qwenpulse.monitor.beta" android:versionCode="310" android:versionName="3.0-rc.1">
 <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34"/>
 <uses-permission android:name="android.permission.INTERNET"/>
 <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
 <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
-<application android:label="AI Pulse Beta" android:icon="@drawable/ic_pulse" android:allowBackup="false" android:usesCleartextTraffic="true" android:networkSecurityConfig="@xml/network_security_config" android:theme="@style/PulseTheme" android:supportsRtl="true">
+<application android:label="AI Pulse" android:icon="@drawable/ic_pulse" android:allowBackup="false" android:usesCleartextTraffic="true" android:networkSecurityConfig="@xml/network_security_config" android:theme="@style/PulseTheme" android:supportsRtl="true">
 <activity android:name="app.qwenpulse.monitor.MainActivity" android:exported="true" android:configChanges="orientation|screenSize|keyboardHidden|screenLayout" android:screenOrientation="unspecified">
 <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
 </activity></application></manifest>

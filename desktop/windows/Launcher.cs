@@ -26,7 +26,18 @@ namespace AIPulse.Windows
                 return MainWindow.TryPanel("http://192.168.1.3:8767/#" + new string('a', 32), out u)
                     && !MainWindow.TryPanel("https://example.com:8767/#" + new string('a', 32), out u)
                     && !MainWindow.TryPanel("http://127.0.0.1:8767/#" + new string('a', 32), out u)
-                    && MainWindow.HomeSelfTest() ? 0 : 1;
+                    && MainWindow.HomeSelfTest() && ReleaseUpdates.SelfTest() ? 0 : 1;
+            }
+            if (Array.IndexOf(args, "--update-check-test") >= 0)
+            {
+                try
+                {
+                    var current = ReleaseUpdates.ReadInstalled(AppDomain.CurrentDomain.BaseDirectory);
+                    var latest = ReleaseUpdates.FetchLatest();
+                    return latest != null && latest.CompareTo(current) >= 0 ? 0 : 3;
+                }
+                catch (WebException e) { return 20 + (int)e.Status; }
+                catch (Exception) { return 4; }
             }
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
@@ -75,7 +86,7 @@ namespace AIPulse.Windows
         private int homeFailures;
         private readonly NotifyIcon tray;
         private readonly Icon trayIcon;
-        private readonly ToolStripItem trayPanel;
+        private readonly ToolStripItem trayPanel, trayUpdate;
         private readonly ContextMenuStrip trayMenu;
         private readonly bool lifecycleTest;
         internal bool LifecycleVerified { get; private set; }
@@ -112,6 +123,8 @@ namespace AIPulse.Windows
             trayPanel = trayMenu.Items.Add("Открыть панель на ПК", null, delegate { OpenPanel(); });
             trayMenu.Items.Add("Подключить по QR", null, delegate { ShowPairing(); SetQrOpen(true); });
             trayMenu.Items.Add("Выключить монитор", null, delegate { QuitMonitor(); });
+            trayUpdate = new ToolStripMenuItem("Проверить обновления", null, delegate { CheckUpdates(); });
+            trayMenu.Items.Insert(trayMenu.Items.Count - 1, trayUpdate);
             trayIcon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
             if (trayIcon != null) Icon = trayIcon;
             tray = new NotifyIcon { Icon = trayIcon ?? SystemIcons.Application, Text = "AI Pulse • локальный монитор", ContextMenuStrip = trayMenu, Visible = !lifecycleTest };
@@ -561,6 +574,61 @@ namespace AIPulse.Windows
             catch (InvalidOperationException) {}
             catch (System.ComponentModel.Win32Exception) {}
             finally { current.Dispose(); }
+        }
+
+        private void CheckUpdates()
+        {
+            if (closing || !trayUpdate.Enabled) return;
+            trayUpdate.Enabled = false;
+            trayUpdate.Text = "Проверяем GitHub…";
+            System.Threading.ThreadPool.QueueUserWorkItem(delegate {
+                WindowsRelease installed = null, latest = null;
+                bool failedCheck = false;
+                try
+                {
+                    installed = ReleaseUpdates.ReadInstalled(AppDomain.CurrentDomain.BaseDirectory);
+                    latest = ReleaseUpdates.FetchLatest();
+                }
+                catch (Exception) { failedCheck = true; }
+                OnUi(delegate {
+                    try
+                    {
+                        ShowPairing();
+                        if (failedCheck)
+                        {
+                            MessageBox.Show(this, installed == null
+                                ? "Не удалось определить установленную версию. Распакуй Windows-архив целиком и попробуй снова."
+                                : "Не удалось проверить обновления на GitHub. Проверь интернет и попробуй ещё раз.",
+                                "Обновления AI Pulse", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                        }
+                        else if (latest == null || latest.CompareTo(installed) <= 0)
+                        {
+                            MessageBox.Show(this, latest == null
+                                ? "На GitHub нет готовой сборки Windows x64."
+                                : "У тебя уже актуальная версия для Windows: " + installed.VersionText + ".",
+                                "Обновления AI Pulse", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                        }
+                        else if (MessageBox.Show(this,
+                            "Для Windows доступна версия " + latest.VersionText + ".\nСейчас установлена " + installed.VersionText
+                                + ".\n\nОткрыть страницу релиза на GitHub?",
+                            "Обновления AI Pulse", MessageBoxButtons.YesNo, MessageBoxIcon.Information,
+                            MessageBoxDefaultButton.Button2) == DialogResult.Yes)
+                        {
+                            try { Process.Start(new ProcessStartInfo(latest.Page.AbsoluteUri) { UseShellExecute = true }); }
+                            catch (Exception)
+                            {
+                                MessageBox.Show(this, "Не удалось открыть браузер.", "Обновления AI Pulse",
+                                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                            }
+                        }
+                    }
+                    finally
+                    {
+                        trayUpdate.Text = "Проверить обновления";
+                        trayUpdate.Enabled = true;
+                    }
+                });
+            });
         }
 
         private void OpenPanel()
