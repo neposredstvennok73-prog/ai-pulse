@@ -75,9 +75,11 @@ namespace AIPulse.Windows
     internal sealed class MainWindow : Form
     {
         private readonly Color ink = Color.FromArgb(244, 246, 249);
-        private readonly Color muted = Color.FromArgb(170, 180, 196);
+        private readonly Color muted = Color.FromArgb(173, 173, 173);
         private readonly Color accent = Color.FromArgb(238, 238, 238);
-        private readonly Label status, detail, modelTitle, modelHint, phoneState, qrPlaceholder, hint;
+        private readonly Label status, detail, modelTitle, modelHint, phoneState, qrPlaceholder, hint, footer;
+        private readonly LinkLabel diagnosticLink;
+        private const string QrInstructions = "1. Подключи телефон к той же домашней сети.\n2. Наведи камеру на QR-код.\n3. Открой ссылку на телефоне.";
         private readonly PictureBox qr;
         private readonly Panel qrPanel;
         private readonly Button open, pair, copy, retry, network;
@@ -86,7 +88,7 @@ namespace AIPulse.Windows
         private int homeFailures;
         private readonly NotifyIcon tray;
         private readonly Icon trayIcon;
-        private readonly ToolStripItem trayPanel, trayUpdate;
+        private readonly ToolStripItem trayPanel, trayUpdate, trayDiagnostics;
         private readonly ContextMenuStrip trayMenu;
         private readonly bool lifecycleTest;
         internal bool LifecycleVerified { get; private set; }
@@ -112,7 +114,7 @@ namespace AIPulse.Windows
             Font = new Font("Segoe UI", 10f);
             BackColor = Color.FromArgb(13, 13, 13);
             ForeColor = ink;
-            ClientSize = new Size(450, 344);
+            ClientSize = new Size(500, 420);
             AutoScaleMode = AutoScaleMode.Dpi;
             StartPosition = FormStartPosition.CenterScreen;
             FormBorderStyle = FormBorderStyle.FixedSingle;
@@ -125,37 +127,54 @@ namespace AIPulse.Windows
             trayMenu.Items.Add("Выключить монитор", null, delegate { QuitMonitor(); });
             trayUpdate = new ToolStripMenuItem("Проверить обновления", null, delegate { CheckUpdates(); });
             trayMenu.Items.Insert(trayMenu.Items.Count - 1, trayUpdate);
+            trayDiagnostics = new ToolStripMenuItem("Диагностика связи", null, delegate { CheckConnection(); });
+            trayMenu.Items.Insert(trayMenu.Items.Count - 1, trayDiagnostics);
             trayIcon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
             if (trayIcon != null) Icon = trayIcon;
             tray = new NotifyIcon { Icon = trayIcon ?? SystemIcons.Application, Text = "AI Pulse • локальный монитор", ContextMenuStrip = trayMenu, Visible = !lifecycleTest };
             tray.DoubleClick += delegate { ShowPairing(); };
 
-            Label tag = MakeLabel("AI PULSE  /  МОНИТОР", 22, 15, 405, 18, 9f, muted);
-            tag.Font = new Font("Segoe UI", 9f, FontStyle.Bold);
-            Label title = MakeLabel("AI Pulse.", 21, 34, 405, 48, 29f, ink);
-            title.Font = new Font("Georgia", 27f);
-            status = MakeLabel("Монитор запускается", 22, 89, 405, 23, 11f, accent);
-            detail = MakeLabel("Проверяю домашнюю сеть…", 22, 115, 405, 40, 9f, muted);
-            Label modelTag = MakeLabel("МОДЕЛЬ И СКОРОСТЬ", 22, 158, 405, 17, 9f, muted);
-            modelTitle = MakeLabel("Жду данные модели", 22, 178, 405, 26, 13f, ink);
-            modelTitle.Font = new Font("Segoe UI Semibold", 13f);
+            Label title = MakeLabel("AI Pulse.", 24, 18, 450, 53, 32f, ink);
+            title.Font = new Font("Georgia", 30f);
+            status = MakeLabel("Монитор запускается", 26, 78, 318, 27, 13f, accent);
+            status.Font = new Font("Segoe UI Semibold", 13f);
+            detail = MakeLabel("Проверяю домашнюю сеть…", 26, 108, 448, 40, 10f, muted);
+            diagnosticLink = new LinkLabel { Text = "Диагностика", Bounds = new Rectangle(350, 80, 124, 22),
+                TextAlign = ContentAlignment.MiddleRight, Font = new Font("Segoe UI", 9f),
+                LinkColor = muted, ActiveLinkColor = ink, VisitedLinkColor = muted, DisabledLinkColor = Color.DimGray,
+                LinkBehavior = LinkBehavior.HoverUnderline, TabIndex = 2 };
+            diagnosticLink.LinkClicked += delegate { CheckConnection(); };
+            Controls.Add(diagnosticLink);
+            MakeRule(26, 156, 448);
+            MakeLabel("ЛОКАЛЬНАЯ МОДЕЛЬ", 26, 172, 448, 18, 9f, muted);
+            modelTitle = MakeLabel("Жду данные модели", 26, 194, 448, 32, 15f, ink);
+            modelTitle.Font = new Font("Segoe UI Semibold", 15f);
             modelTitle.AutoEllipsis = true;
-            modelHint = MakeLabel("", 22, 207, 405, 34, 9f, muted);
-            phoneState = MakeLabel("Телефон: проверка связи", 22, 247, 405, 20, 10f, muted);
-            pair = MakeButton("Подключить по QR", 22, 277, 194, 41, true);
-            open = MakeButton("Открыть панель", 226, 277, 202, 41, false);
+            modelHint = MakeLabel("", 26, 232, 448, 42, 10f, muted);
+            MakeRule(26, 280, 448);
+            phoneState = MakeLabel("Телефон: проверка связи", 26, 293, 448, 26, 10f, muted);
+            open = MakeButton("Открыть панель на ПК", 26, 327, 226, 44, true);
+            open.TabIndex = 0;
+            open.AccessibleDescription = "Открыть панель с графиками в браузере на этом ПК";
+            pair = MakeButton("Подключить телефон", 264, 327, 210, 44, false);
+            pair.TabIndex = 1;
             pair.AccessibleDescription = "Показать QR-код для камеры телефона";
             pair.Click += delegate { SetQrOpen(!qrOpen); };
-            retry = MakeButton("Повторить подключение", 22, 277, 194, 41, false);
-            network = MakeButton("Другая сеть ▾", 226, 277, 202, 41, false);
-            qrPanel = new Panel { Location = new Point(22, 339), Size = new Size(175, 175), BackColor = Color.White };
+            retry = MakeButton("Повторить подключение", 26, 327, 226, 44, true);
+            retry.TabIndex = 0;
+            network = MakeButton("Другая сеть ▾", 264, 327, 210, 44, false);
+            network.TabIndex = 4;
+            footer = MakeLabel("Крестик сворачивает окно. Монитор продолжает работать.", 26, 384, 448, 20, 9f, muted);
+            qrPanel = new Panel { Location = new Point(26, 390), Size = new Size(198, 198), BackColor = Color.White };
             Controls.Add(qrPanel);
             qr = new PictureBox { Dock = DockStyle.Fill, SizeMode = PictureBoxSizeMode.Zoom, Visible = false };
             qrPlaceholder = new Label { Dock = DockStyle.Fill, ForeColor = muted, Text = "QR ещё не готов", TextAlign = ContentAlignment.MiddleCenter };
             qrPanel.Controls.Add(qrPlaceholder);
             qrPanel.Controls.Add(qr);
-            hint = MakeLabel("1. Подключи телефон к той же домашней сети.\n2. Наведи камеру на QR-код.\n3. Открой ссылку на телефоне.", 212, 341, 217, 102, 10f, muted);
-            copy = MakeButton("Копировать ссылку", 212, 447, 215, 36, false);
+            hint = MakeLabel(QrInstructions, 243, 390, 231, 112, 10f, muted);
+            copy = MakeButton("Копировать ссылку для телефона", 243, 509, 231, 36, false);
+            copy.Font = new Font("Segoe UI", 9f);
+            copy.TabIndex = 3;
             AcceptButton = null;
             open.Click += delegate { OpenPanel(); };
             copy.Click += delegate { if (panel != null) try { Clipboard.SetText(panel.AbsoluteUri); hint.Text = "Ссылка скопирована. Вставь её в разделе «Связь» приложения AI Pulse на телефоне."; } catch { hint.Text = "Ссылку скопировать не удалось. Отсканируй QR камерой телефона."; } };
@@ -174,6 +193,11 @@ namespace AIPulse.Windows
             SetStarting();
         }
 
+        private void MakeRule(int x, int y, int width)
+        {
+            Controls.Add(new Panel { Bounds = new Rectangle(x, y, width, 1), BackColor = Color.FromArgb(45, 45, 45), TabStop = false });
+        }
+
         private Label MakeLabel(string text, int x, int y, int w, int h, float size, Color color)
         {
             Label l = new Label { Text = text, Bounds = new Rectangle(x, y, w, h), Font = new Font("Segoe UI", size), ForeColor = color, UseMnemonic = false };
@@ -188,6 +212,8 @@ namespace AIPulse.Windows
                 Cursor = Cursors.Hand, UseMnemonic = false, UseVisualStyleBackColor = false };
             b.FlatAppearance.BorderSize = primary ? 0 : 1;
             b.FlatAppearance.BorderColor = Color.FromArgb(80, 80, 80);
+            b.FlatAppearance.MouseOverBackColor = primary ? Color.White : Color.FromArgb(42, 42, 42);
+            b.FlatAppearance.MouseDownBackColor = primary ? Color.FromArgb(209, 209, 209) : Color.FromArgb(52, 52, 52);
             Controls.Add(b);
             return b;
         }
@@ -205,7 +231,7 @@ namespace AIPulse.Windows
             qr.Image = null;
             if (old != null) old.Dispose();
             qrPlaceholder.Visible = true;
-            qrPanel.BackColor = Color.FromArgb(29, 35, 47);
+            qrPanel.BackColor = Color.FromArgb(28, 28, 28);
             open.Enabled = false;
             copy.Visible = false;
         }
@@ -228,7 +254,7 @@ namespace AIPulse.Windows
             timeout.Stop();
             ClearPairing();
             failed = true;
-            status.ForeColor = Color.FromArgb(251, 182, 146);
+            status.ForeColor = ink;
             status.Text = "Монитор не подключился";
             detail.Text = text;
             modelTitle.Text = "Данные модели недоступны"; modelHint.Text = "";
@@ -336,13 +362,14 @@ namespace AIPulse.Windows
         private void SetQrOpen(bool requested)
         {
             qrOpen = requested && panel != null;
-            pair.Text = qrOpen ? "Скрыть QR" : "Подключить по QR";
+            pair.Text = qrOpen ? "Скрыть QR" : "Подключить телефон";
             qrPanel.Visible = hint.Visible = copy.Visible = qrOpen;
-            network.Bounds = qrOpen ? new Rectangle(copy.Left, copy.Bottom + 4, copy.Width, open.Height - 6) : open.Bounds;
+            network.Bounds = qrOpen ? new Rectangle(copy.Left, copy.Bottom + 6, copy.Width, open.Height - 6) : pair.Bounds;
             network.Visible = qrOpen;
-            if (qrOpen) hint.Text = "1. Подключи телефон к той же домашней сети.\n2. Наведи камеру на QR-код.\n3. Открой ссылку на телефоне.";
+            footer.Visible = !qrOpen;
+            if (qrOpen) hint.Text = QrInstructions;
             // Preserve WinForms DPI autoscaling when folding only the QR section.
-            ClientSize = new Size(ClientSize.Width, qrOpen ? Math.Max(qrPanel.Bottom, network.Bottom) + 14 : pair.Bottom + 25);
+            ClientSize = new Size(ClientSize.Width, qrOpen ? Math.Max(qrPanel.Bottom, network.Bottom) + 19 : footer.Bottom + 16);
         }
 
         private sealed class HomeStatus
@@ -432,7 +459,188 @@ namespace AIPulse.Windows
                 && active.Phone == true && active.Fresh && active.Hint.Contains("24,5 ток/с")
                 && MakeHomeStatus(head + last + tail, now).Hint.Contains("Последний ответ")
                 && MakeHomeStatus(head + tail, now).Title == "Модель не запущена"
-                && !MakeHomeStatus(head + running + tail, now + 20000).Fresh;
+                && !MakeHomeStatus(head + running + tail, now + 20000).Fresh
+                && LinkReport(null, true, LinkState.Unavailable, null).Contains("Не запустился")
+                && DiagnosticSelfTest();
+        }
+
+        private enum LinkState { AdapterMissing, KeyRejected, Unavailable, Invalid, Fresh, Stale }
+
+        private static HomeStatus ReadHome(Uri current, out LinkState link)
+        {
+            link = LinkState.Unavailable;
+            try
+            {
+                IPAddress address;
+                if (!IPAddress.TryParse(current.Host, out address)) { link = LinkState.Invalid; return null; }
+                bool assigned = false;
+                foreach (NetworkInterface nic in NetworkInterface.GetAllNetworkInterfaces())
+                    if (nic.OperationalStatus == OperationalStatus.Up)
+                        foreach (UnicastIPAddressInformation ip in nic.GetIPProperties().UnicastAddresses)
+                            if (ip.Address.Equals(address)) assigned = true;
+                if (!assigned) { link = LinkState.AdapterMissing; return null; }
+                var endpoint = new UriBuilder(current) { Path = "/stats", Fragment = "", Query = "" }.Uri;
+                var request = (HttpWebRequest)WebRequest.Create(endpoint);
+                request.Timeout = request.ReadWriteTimeout = 1800;
+                request.Proxy = null; request.AllowAutoRedirect = false;
+                request.Headers[HttpRequestHeader.Authorization] = "Bearer " + current.Fragment.Substring(1);
+                request.UserAgent = "AI Pulse Windows";
+                using (var response = (HttpWebResponse)request.GetResponse())
+                using (var stream = response.GetResponseStream())
+                using (var body = new MemoryStream())
+                {
+                    if (response.StatusCode != HttpStatusCode.OK || stream == null) { link = LinkState.Invalid; return null; }
+                    var clock = Stopwatch.StartNew();
+                    var buf = new byte[4096]; int count;
+                    while ((count = stream.Read(buf, 0, buf.Length)) > 0)
+                    {
+                        if (clock.ElapsedMilliseconds > 1800) return null;
+                        if (body.Length + count > 98304) { link = LinkState.Invalid; return null; }
+                        body.Write(buf, 0, count);
+                    }
+                    link = LinkState.Invalid;
+                    var state = MakeHomeStatus(Encoding.UTF8.GetString(body.ToArray()), DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+                    if (state != null) link = state.Fresh ? LinkState.Fresh : LinkState.Stale;
+                    return state;
+                }
+            }
+            catch (WebException e)
+            {
+                using (var response = e.Response as HttpWebResponse)
+                {
+                    if (response != null) link = response.StatusCode == HttpStatusCode.Unauthorized ||
+                        response.StatusCode == HttpStatusCode.Forbidden ? LinkState.KeyRejected : LinkState.Invalid;
+                }
+            }
+            catch (Exception) { }
+            return null;
+        }
+
+        private static string LinkReport(Uri panel, bool failed, LinkState link, HomeStatus state)
+        {
+            string network = "Пока не проверена";
+            string monitor = "Проверка ещё не завершилась";
+            string phone = "Нет подтверждения";
+            string next = "Дождись запуска монитора и повтори проверку.";
+            if (panel == null)
+            {
+                if (failed)
+                {
+                    monitor = "Не запустился";
+                    next = "В окне AI Pulse нажми «Повторить подключение» или выбери домашнюю сеть.";
+                }
+            }
+            else if (link == LinkState.AdapterMissing)
+            {
+                network = "Адрес ПК изменился или сеть отключена";
+                monitor = "Нет ответа по прежнему адресу";
+                next = "Подключи ПК к домашней сети и попробуй ещё раз. Если не помогло, открой новый QR.";
+            }
+            else
+            {
+                network = link == LinkState.Unavailable ? "Адрес есть, ответа пока нет" : "Домашний адрес ПК доступен";
+                switch (link)
+                {
+                    case LinkState.KeyRejected:
+                        monitor = "Ключ подключения не принят";
+                        next = "Перезапусти монитор через меню AI Pulse и отсканируй новый QR.";
+                        break;
+                    case LinkState.Invalid:
+                        monitor = "Ответ не похож на данные AI Pulse";
+                        next = "Перезапусти монитор. Если не помогло, проверь, не открыт ли другой экземпляр.";
+                        break;
+                    case LinkState.Fresh:
+                    case LinkState.Stale:
+                        monitor = link == LinkState.Fresh ? "Отвечает, данные свежие" : "Отвечает, но данные пока не свежие";
+                        if (state != null && state.Phone == true)
+                        {
+                            phone = "Недавно получал данные";
+                            next = link == LinkState.Fresh ? "Связь с телефоном подтверждена." : "Дождись свежих замеров и повтори проверку.";
+                        }
+                        else
+                        {
+                            phone = state != null && state.Phone == false ? "Недавних запросов от телефона нет" : "Статус неизвестен";
+                            next = "Открой AI Pulse на телефоне и проверь, что он в той же домашней сети. Если нужно, отсканируй QR снова.";
+                        }
+                        break;
+                    default:
+                        monitor = "Не ответил на проверку";
+                        next = "Повтори проверку через несколько секунд. Если ответа нет, перезапусти монитор из трея.";
+                        break;
+                }
+            }
+            return "Сеть: " + network + "\r\nМонитор: " + monitor + "\r\nТелефон: " + phone + "\r\n\r\nЧто сделать: " + next;
+        }
+
+        private static bool DiagnosticSelfTest()
+        {
+            var testUri = new Uri("http://192.168.1.3:8767/#" + new string('x', 32));
+            string active = LinkReport(testUri, false, LinkState.Fresh, new HomeStatus { Phone = true });
+            string inactive = LinkReport(testUri, false, LinkState.Fresh, new HomeStatus { Phone = false });
+            return active.Contains("Недавно получал") && !active.Contains(testUri.Host)
+                && !active.Contains(testUri.Fragment) && inactive.Contains("Недавних запросов")
+                && LinkReport(testUri, false, LinkState.AdapterMissing, null).Contains("Адрес ПК изменился")
+                && LinkReport(testUri, false, LinkState.KeyRejected, null).Contains("Ключ подключения не принят")
+                && LinkReport(testUri, false, LinkState.Stale, null).Contains("не свежие");
+        }
+
+        private void CheckConnection()
+        {
+            if (closing || !trayDiagnostics.Enabled) return;
+            Uri current = panel;
+            bool wasFailed = failed;
+            trayDiagnostics.Enabled = diagnosticLink.Enabled = false;
+            trayDiagnostics.Text = "Проверяем связь…";
+            System.Threading.ThreadPool.QueueUserWorkItem(delegate
+            {
+                LinkState link = LinkState.Unavailable;
+                HomeStatus state = current == null ? null : ReadHome(current, out link);
+                OnUi(delegate
+                {
+                    try
+                    {
+                        ShowPairing();
+                        string report = !Object.ReferenceEquals(current, panel) || wasFailed != failed
+                            ? "Состояние монитора изменилось во время проверки. Повтори диагностику." : LinkReport(current, wasFailed, link, state);
+                        ShowLinkReport(report);
+                    }
+                    finally
+                    {
+                        trayDiagnostics.Text = "Диагностика связи";
+                        trayDiagnostics.Enabled = diagnosticLink.Enabled = true;
+                    }
+                });
+            });
+        }
+
+        private void ShowLinkReport(string report)
+        {
+            using (var dialog = new Form())
+            {
+                dialog.Text = "AI Pulse · Диагностика связи";
+                dialog.Font = new Font("Segoe UI", 10f);
+                dialog.AutoScaleMode = AutoScaleMode.Dpi;
+                dialog.ClientSize = new Size(464, 257);
+                dialog.FormBorderStyle = FormBorderStyle.FixedDialog;
+                dialog.StartPosition = FormStartPosition.CenterParent;
+                dialog.MinimizeBox = dialog.MaximizeBox = dialog.ShowInTaskbar = false;
+                dialog.BackColor = BackColor;
+                dialog.ForeColor = ink;
+                var summary = new TextBox { Bounds = new Rectangle(18, 17, 428, 168), Multiline = true, ReadOnly = true,
+                    BorderStyle = BorderStyle.None, ScrollBars = ScrollBars.Vertical, BackColor = BackColor, ForeColor = ink, Text = report };
+                var copyReport = new Button { Bounds = new Rectangle(18, 199, 190, 36), Text = "Копировать отчёт",
+                    FlatStyle = FlatStyle.Flat, ForeColor = ink, BackColor = Color.FromArgb(25, 25, 25), UseVisualStyleBackColor = false };
+                var close = new Button { Bounds = new Rectangle(328, 199, 118, 36), Text = "Закрыть", DialogResult = DialogResult.Cancel };
+                copyReport.Click += delegate
+                {
+                    try { Clipboard.SetText(report); copyReport.Text = "Скопировано"; }
+                    catch (Exception) { copyReport.Text = "Не удалось скопировать"; }
+                };
+                dialog.Controls.AddRange(new Control[] { summary, copyReport, close });
+                dialog.CancelButton = close;
+                dialog.ActiveControl = close;
+                dialog.ShowDialog(this);
+            }
         }
 
         private void ProbeHome()
@@ -442,35 +650,8 @@ namespace AIPulse.Windows
             homeProbeBusy = true;
             System.Threading.ThreadPool.QueueUserWorkItem(delegate
             {
-                HomeStatus state = null;
-                try
-                {
-                    IPAddress address = IPAddress.Parse(current.Host);
-                    bool assigned = false;
-                    foreach (NetworkInterface nic in NetworkInterface.GetAllNetworkInterfaces())
-                        foreach (UnicastIPAddressInformation ip in nic.GetIPProperties().UnicastAddresses)
-                            if (ip.Address.Equals(address)) assigned = true;
-                    if (!assigned) throw new InvalidOperationException();
-                    var endpoint = new UriBuilder(current) { Path = "/stats", Fragment = "", Query = "" }.Uri;
-                    var request = (HttpWebRequest)WebRequest.Create(endpoint);
-                    request.Timeout = request.ReadWriteTimeout = 1800;
-                    request.Proxy = null; request.AllowAutoRedirect = false;
-                    request.Headers[HttpRequestHeader.Authorization] = "Bearer " + current.Fragment.Substring(1);
-                    request.UserAgent = "AI Pulse Windows";
-                    using (var response = (HttpWebResponse)request.GetResponse())
-                    using (var stream = response.GetResponseStream())
-                    using (var body = new MemoryStream())
-                    {
-                        var buf = new byte[4096]; int count;
-                        while ((count = stream.Read(buf,0,buf.Length)) > 0)
-                        {
-                            if (body.Length + count > 98304) throw new InvalidDataException();
-                            body.Write(buf,0,count);
-                        }
-                        state = MakeHomeStatus(Encoding.UTF8.GetString(body.ToArray()), DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
-                    }
-                }
-                catch { }
+                LinkState link;
+                HomeStatus state = ReadHome(current, out link);
                 OnUi(delegate
                 {
                     homeProbeBusy = false;

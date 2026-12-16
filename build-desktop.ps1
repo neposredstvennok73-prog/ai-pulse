@@ -15,7 +15,7 @@ if(Test-Path -LiteralPath (Join-Path $root 'desktop\telemetry.local.json')){
 }
 $dist=Join-Path $root 'dist'
 New-Item -ItemType Directory -Path $dist -Force|Out-Null
-$out=Join-Path $dist 'AI-Pulse-3.0-rc.1-Windows-x64.zip'
+$out=Join-Path $dist 'AI-Pulse-3.0-Windows-x64.zip'
 if(Test-Path -LiteralPath $out){throw 'Release ZIP already exists; will not overwrite it'}
 $stage=Join-Path $dist ('stage-'+[guid]::NewGuid().ToString('n'))
 $app=Join-Path $stage 'AI-Pulse-Windows'
@@ -46,5 +46,5 @@ try {
  }
 }finally{$z.Dispose()}
 $hash=(Get-FileHash -Algorithm SHA256 -LiteralPath $out).Hash.ToLowerInvariant()
-"$hash  AI-Pulse-3.0-rc.1-Windows-x64.zip"|Set-Content -LiteralPath (Join-Path $dist 'SHA256SUMS-Windows.txt') -Encoding ASCII
+"$hash  AI-Pulse-3.0-Windows-x64.zip"|Set-Content -LiteralPath (Join-Path $dist 'SHA256SUMS-Windows.txt') -Encoding ASCII
 Write-Output $out
