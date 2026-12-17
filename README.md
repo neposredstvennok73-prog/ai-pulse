@@ -1,6 +1,8 @@
-# AI Pulse 3.0 Beta
+# AI Pulse 3.0: монитор токенов в секунду для локальных ИИ
 
-Монитор локальных ИИ и нагрузки ПК: токены/с там, где источник отдаёт измерения, GPU/VRAM/CPU/RAM, история, портретный и горизонтальный режимы. Это бета для Windows + Android; пропущенные данные показываются как недоступные.
+AI Pulse показывает скорость генерации локальной нейросети (ток/с, tokens/sec) и нагрузку ПК на Windows и Android. Скорость отображается, когда источник отдаёт замеры. Также доступны GPU, VRAM, CPU, RAM и история генерации.
+
+**Local LLM tokens/sec monitor for Windows and Android.** [Скачать AI Pulse 3.0](https://github.com/neposredstvennok73-prog/ai-pulse/releases/tag/v3.0) · [Кейс AI Pulse: монитор ток/с на ПК и телефоне](https://ai-pulse-case.amplepeony256.chatgpt.site/)
 
 ## Проверка обновлений в Windows
 
