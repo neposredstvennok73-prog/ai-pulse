@@ -4,6 +4,18 @@ AI Pulse показывает скорость генерации локальн
 
 **Local LLM tokens/sec monitor for Windows and Android.** [Скачать AI Pulse 3.0](https://github.com/neposredstvennok73-prog/ai-pulse/releases/tag/v3.0) · [Кейс AI Pulse: монитор ток/с на ПК и телефоне](https://ai-pulse-case.amplepeony256.chatgpt.site/)
 
+## Скриншоты
+
+**Windows** · Скорость генерации и нагрузка ПК
+
+<img src="docs/screenshots/windows.webp" alt="AI Pulse: панель скорости генерации и нагрузки ПК на Windows" width="760">
+
+**Android** · Та же телеметрия на телефоне
+
+<img src="docs/screenshots/android.webp" alt="AI Pulse: мониторинг локальной модели в приложении Android" width="300">
+
+На обоих скриншотах показан один запуск небольшой тестовой модели.
+
 ## Проверка обновлений в Windows
 
 Нажми правой кнопкой на значок AI Pulse рядом с часами → **Проверить обновления**. Проверка сравнивает установленную версию с опубликованными Windows x64 сборками на GitHub, включая беты и кандидаты на релиз (RC). AI Pulse ничего сам не скачивает и не устанавливает; страницу релиза открывает только по твоему выбору.
